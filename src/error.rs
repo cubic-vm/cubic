@@ -87,11 +87,6 @@ pub enum Error {
     VmRequestFailed(String),
 
     #[error(
-        "Timed out waiting for instance(s) to start.\n\nTroubleshoot:\n  - Run with --verbose to see the QEMU command\n  - Check that QEMU can open /dev/kvm and firmware files\n  - Try again; the system may be under load\n"
-    )]
-    StartTimeout,
-
-    #[error(
         "Timed out waiting for the console of instance '{0}'.\n\nTroubleshoot:\n  - Check that the instance is running: `cubic instances`\n  - Run with --verbose to see the QEMU command\n  - Try again; the system may be under load\n"
     )]
     ConsoleTimeout(String),
