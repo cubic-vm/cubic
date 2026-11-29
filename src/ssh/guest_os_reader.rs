@@ -1,4 +1,4 @@
-use crate::actions::StoreInstanceAction;
+use crate::actions::ModifyInstanceAction;
 use crate::commands::Context;
 use crate::models::{Instance, OsRelease};
 use crate::ssh::SftpPath;
@@ -44,8 +44,9 @@ impl<'a> GuestOsReader<'a> {
         }
 
         console.debug(&format!("Guest OS of '{}' changed to {os}", instance.name));
-        instance.os = Some(os);
-        StoreInstanceAction::new().run(self.context, instance).ok();
+        ModifyInstanceAction::new()
+            .run(self.context, instance, |instance| instance.os = Some(os))
+            .ok();
     }
 
     /// Returns nothing when the file is missing, unreadable or carries no ID.

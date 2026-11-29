@@ -1,4 +1,4 @@
-use crate::actions::{LoadInstanceAction, StoreInstanceAction};
+use crate::actions::{LoadInstanceAction, ModifyInstanceAction};
 use crate::commands::Context;
 use crate::error::Error;
 use crate::models::{Instance, TargetInstancePath};
@@ -263,8 +263,9 @@ impl<'a> SshClient<'a> {
                     return Err(Error::SshHostKeyRejected(machine.to_string()));
                 }
 
-                instance.ssh_host_key = Some(key.clone());
-                StoreInstanceAction::new().run(self.context, instance)?;
+                ModifyInstanceAction::new().run(self.context, instance, |instance| {
+                    instance.ssh_host_key = Some(key.clone());
+                })?;
                 pinned = Some(key);
                 continue;
             }
@@ -285,8 +286,9 @@ impl<'a> SshClient<'a> {
                     "Pinning host key {}",
                     HostKeyChecker::new().get_fingerprint(&key)
                 ));
-                instance.ssh_host_key = Some(key);
-                StoreInstanceAction::new().run(self.context, instance)?;
+                ModifyInstanceAction::new().run(self.context, instance, |instance| {
+                    instance.ssh_host_key = Some(key);
+                })?;
             }
         }
 
@@ -322,8 +324,11 @@ impl<'a> SshClient<'a> {
                 .authenticate_with_keys(&mut session, user, &[client_key.to_path_buf()])
                 .await
             {
-                instance.first_boot = false;
-                StoreInstanceAction::new().run(self.context, &instance).ok();
+                ModifyInstanceAction::new()
+                    .run(self.context, &mut instance, |instance| {
+                        instance.first_boot = false;
+                    })
+                    .ok();
 
                 break session;
             }

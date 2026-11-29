@@ -1,4 +1,4 @@
-use crate::actions::StoreInstanceAction;
+use crate::actions::ModifyInstanceAction;
 use crate::commands::Context;
 use crate::error::{Error, Result};
 use crate::instance::TomlInstanceDeserializer;
@@ -21,8 +21,8 @@ impl LoadInstanceAction {
                     "{error}\n\nResetting instance '{name}' to the default settings."
                 ));
 
-                let instance = self.build_default_instance(context, name)?;
-                StoreInstanceAction::new().run(context, &instance)?;
+                let mut instance = self.build_default_instance(context, name)?;
+                ModifyInstanceAction::new().run(context, &mut instance, |_| {})?;
                 Ok(instance)
             }
             other => other,

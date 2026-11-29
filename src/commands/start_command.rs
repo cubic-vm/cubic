@@ -1,4 +1,4 @@
-use crate::actions::{LoadInstanceAction, StoreInstanceAction};
+use crate::actions::{LoadInstanceAction, ModifyInstanceAction};
 use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::models::{DataSize, HOST_MEMORY_RESERVE, Instance, MIN_CPUS, ResourceAllocator};
@@ -68,8 +68,10 @@ impl Command for StartCommand {
                     .await
                 {
                     let old_port = instance.ssh_port;
-                    instance.ssh_port = context.get_system().bind_port()?;
-                    StoreInstanceAction::new().run(context, instance)?;
+                    let new_port = context.get_system().bind_port()?;
+                    ModifyInstanceAction::new().run(context, instance, |instance| {
+                        instance.ssh_port = new_port;
+                    })?;
                     console.debug(&format!(
                         "Instance '{}' ssh_port {} is taken, reassigned to {}",
                         instance.name, old_port, instance.ssh_port
@@ -208,9 +210,10 @@ impl StartCommand {
         ));
 
         if self.yes.value || ConfirmDialog::new("Reduce and start?").confirm(console)? {
-            instance.cpus = cpus;
-            instance.mem = mem;
-            StoreInstanceAction::new().run(context, instance)?;
+            ModifyInstanceAction::new().run(context, instance, |instance| {
+                instance.cpus = cpus;
+                instance.mem = mem;
+            })?;
             Ok(())
         } else {
             Err(Error::NotEnoughHostResources(instance.name.clone()))
@@ -251,7 +254,9 @@ mod tests {
 
     // Fits the instance from `build_instance` to the host of `system`
     fn fit_to_host(system: SystemMock, args: &[&str]) -> (Result<()>, Instance) {
-        let context = ContextBuilder::new(system).build();
+        let builder = ContextBuilder::new(system);
+        builder.add_instances(vec![build_instance()]);
+        let context = builder.build();
         let command = StartCommand::try_parse_from(args).unwrap();
         let mut instance = build_instance();
         let result = command.fit_to_host(&context, &mut instance);

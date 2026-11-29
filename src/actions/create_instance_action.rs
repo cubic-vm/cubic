@@ -1,4 +1,4 @@
-use crate::actions::StoreInstanceAction;
+use crate::actions::ModifyInstanceAction;
 use crate::commands::Context;
 use crate::error::Result;
 use crate::models::{DataSize, Instance};
@@ -45,18 +45,19 @@ impl CreateInstanceAction {
         context: &Context,
         tmp_name: &str,
         image_path: &Path,
-        mut instance: Instance,
+        instance: Instance,
         disk: Option<&DataSize>,
         auto_remove: bool,
     ) -> Result<()> {
         let system = context.get_system();
         let env = context.get_env();
         let tmp_image = &env.get_instance_image_file(tmp_name);
-        let tmp_config = &env.get_instance_toml_config_file(tmp_name);
         let qemu_img = QemuImg::new(system);
 
         // Create directory
-        system.create_dir(&env.get_instance_dir2(tmp_name))?;
+        let tmp_dir = &env.get_instance_dir2(tmp_name);
+        system.remove_dir(tmp_dir).ok();
+        system.create_dir(tmp_dir)?;
 
         // Create SSH key
         SshKeyGenerator::new().generate_key(system, &env.get_ssh_private_key_file(tmp_name))?;
@@ -73,15 +74,21 @@ impl CreateInstanceAction {
         }
 
         // Write configuration file
-        instance.auto_remove = auto_remove;
-        instance.first_boot = true;
-        StoreInstanceAction::new().write_to(context, &instance, tmp_config)
+        let mut instance = Instance {
+            name: tmp_name.to_string(),
+            ..instance
+        };
+        ModifyInstanceAction::new().run(context, &mut instance, |instance| {
+            instance.auto_remove = auto_remove;
+            instance.first_boot = true;
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::actions::LoadInstanceAction;
     use crate::commands::ContextBuilder;
     use crate::models::Environment;
     use crate::platform::{FileSystem, SystemMock};
@@ -105,5 +112,29 @@ mod tests {
         assert!(result.is_err());
         let tmp_dir = Environment::default().get_instance_dir2("test.tmp");
         assert!(!system.exists_path(&tmp_dir));
+    }
+
+    #[tokio::test]
+    async fn test_run_replaces_a_leftover_staging_dir() {
+        let env = Environment::default();
+        let leftover = env.get_instance_toml_config_file("test.tmp");
+        let system = SystemMock::new()
+            .add_dir(env.get_instance_dir2("test.tmp"))
+            .add_file(leftover, b"cpus = 9\nmem = 1024\nssh_port = 2222\n")
+            .add_file("/image.img", b"");
+        let context = ContextBuilder::new(system).build();
+        let instance = Instance {
+            name: "test".to_string(),
+            cpus: 2,
+            ..Instance::default()
+        };
+
+        let mut action = CreateInstanceAction::new();
+        let image = Path::new("/image.img");
+        let result = action.run(&context, image, instance, None, false).await;
+        result.unwrap();
+
+        let created = LoadInstanceAction::new().read(&context, "test").unwrap();
+        assert_eq!(created.cpus, 2);
     }
 }
