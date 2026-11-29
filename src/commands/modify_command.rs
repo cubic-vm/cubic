@@ -1,4 +1,4 @@
-use crate::actions::{LoadInstanceAction, StoreInstanceAction};
+use crate::actions::{LoadInstanceAction, ModifyInstanceAction};
 use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::models::{DataSize, PortForward, ResourceAllocator};
@@ -132,7 +132,16 @@ impl Command for ModifyCommand {
         instance.hostfwd.append(&mut self.port.clone());
         instance.hostfwd.retain(|p| !self.rm_port.contains(p));
 
-        StoreInstanceAction::new().run(context, &instance)?;
+        let cpus = instance.cpus;
+        let mem = instance.mem.clone();
+        let isolate = instance.isolate;
+        let hostfwd = instance.hostfwd.clone();
+        ModifyInstanceAction::new().run(context, &mut instance, |instance| {
+            instance.cpus = cpus;
+            instance.mem = mem;
+            instance.isolate = isolate;
+            instance.hostfwd = hostfwd;
+        })?;
         Ok(0)
     }
 }
