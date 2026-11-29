@@ -94,10 +94,16 @@ impl Command for StartCommand {
             let names: Vec<_> = instances.iter().map(|i| i.name.as_str()).collect();
             let text = format!("Starting {}", names.join(", "));
             let _spinner = Spinner::new(Arc::clone(console), text);
-            let wait = Self::wait_until_running(context, &instances);
-            tokio::time::timeout(Duration::from_secs(300), wait)
-                .await
-                .map_err(|_| Error::StartTimeout)??;
+            for instance in &instances {
+                let mut state = context.get_state(instance);
+                while matches!(state, VmState::Starting) {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    state = context.get_state(instance);
+                }
+                if matches!(state, VmState::Stopping | VmState::Stopped) {
+                    return Err(Error::StartFailed(instance.name.clone()));
+                }
+            }
         }
 
         Ok(0)
@@ -105,21 +111,6 @@ impl Command for StartCommand {
 }
 
 impl StartCommand {
-    async fn wait_until_running(context: &commands::Context, instances: &[Instance]) -> Result<()> {
-        for instance in instances {
-            loop {
-                match context.get_state(instance) {
-                    VmState::Starting => tokio::time::sleep(Duration::from_secs(1)).await,
-                    VmState::Stopping | VmState::Stopped => {
-                        return Err(Error::StartFailed(instance.name.clone()));
-                    }
-                    VmState::Running | VmState::Unknown => break,
-                }
-            }
-        }
-        Ok(())
-    }
-
     async fn forward_until_launched(
         context: &commands::Context,
         monitor: &QemuMonitorClient,
