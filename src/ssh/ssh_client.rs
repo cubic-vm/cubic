@@ -2,7 +2,7 @@ use crate::actions::{LoadInstanceAction, ModifyInstanceAction};
 use crate::commands::Context;
 use crate::error::Error;
 use crate::models::{Instance, TargetInstancePath};
-use crate::ssh::{GuestOsReader, HostKeyChecker, KeyCheck, SftpPath, SshKeyGenerator};
+use crate::ssh::{GuestOsReader, HostKeyChecker, KeyCheck, PortChecker, SftpPath, SshKeyGenerator};
 use crate::util;
 use crate::view::{ConfirmDialog, Console};
 use russh::keys::*;
@@ -11,12 +11,9 @@ use russh_sftp::client::SftpSession;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio_util::codec::FramedRead;
 use tokio_util::io::StreamReader;
-
-const RETRY_DELAY_SECS: u64 = 1;
 
 #[derive(PartialEq)]
 enum AuthMethod {
@@ -239,7 +236,6 @@ impl<'a> SshClient<'a> {
         let offered = Arc::new(Mutex::new(None));
 
         console.debug(&format!("Connecting to 127.0.0.1:{port}"));
-        let mut failed = false;
         loop {
             let sh = ServerKeyHandler {
                 pinned: pinned.clone(),
@@ -253,8 +249,6 @@ impl<'a> SshClient<'a> {
                 break;
             }
 
-            // A rejected host key fails like any other connect error, so it has
-            // to end the retry loop on its own.
             let key = offered.lock().unwrap().clone();
             if let (Some(key), Some(pinned_key)) = (key, pinned.clone())
                 && HostKeyChecker::new().check_key(Some(&pinned_key), &key) == KeyCheck::Changed
@@ -270,10 +264,7 @@ impl<'a> SshClient<'a> {
                 continue;
             }
 
-            if !failed {
-                failed = true;
-                console.debug(&format!("Connection to 127.0.0.1:{port} failed, retrying"));
-            }
+            return Err(Error::SshConnectionFailed(machine.to_string()));
         }
 
         console.debug(&format!("Connected to 127.0.0.1:{port}"));
@@ -295,6 +286,23 @@ impl<'a> SshClient<'a> {
         Ok(session)
     }
 
+    pub async fn try_login(&self, instance: &mut Instance) -> Result<bool, Error> {
+        let machine = instance.name.clone();
+        let user = instance.user.as_str().to_owned();
+        let port = instance.ssh_port;
+        let key = self.context.get_env().get_ssh_private_key_file(&machine);
+        if !PortChecker::new()
+            .is_ssh_ready(self.context.get_system(), port)
+            .await
+        {
+            return Err(Error::SshConnectionFailed(machine));
+        }
+        let mut session = self.connect(&machine, port, instance).await?;
+        Ok(self
+            .authenticate_with_keys(&mut session, &user, &[key])
+            .await)
+    }
+
     pub async fn open_channel(
         &self,
         machine: &str,
@@ -303,41 +311,13 @@ impl<'a> SshClient<'a> {
         port: u16,
     ) -> Result<Channel<client::Msg>, Error> {
         let mut instance = LoadInstanceAction::new().read(self.context, machine)?;
-        let first_boot = instance.first_boot && user == instance.user.as_str();
-
-        let session = loop {
-            let mut session = self.connect(machine, port, &mut instance).await?;
-
-            if !first_boot {
-                let auth_method = self
-                    .authenticate(&mut session, user, machine, client_key)
-                    .await?;
-
-                if auth_method == AuthMethod::Deprecated {
-                    self.warn_deprecated_auth(machine, client_key).ok();
-                }
-
-                break session;
-            }
-
-            if self
-                .authenticate_with_keys(&mut session, user, &[client_key.to_path_buf()])
-                .await
-            {
-                ModifyInstanceAction::new()
-                    .run(self.context, &mut instance, |instance| {
-                        instance.first_boot = false;
-                    })
-                    .ok();
-
-                break session;
-            }
-
-            self.context
-                .get_console()
-                .debug("Client key failed, waiting for the first boot to finish");
-            tokio::time::sleep(Duration::from_secs(RETRY_DELAY_SECS)).await;
-        };
+        let mut session = self.connect(machine, port, &mut instance).await?;
+        let auth_method = self
+            .authenticate(&mut session, user, machine, client_key)
+            .await?;
+        if auth_method == AuthMethod::Deprecated {
+            self.warn_deprecated_auth(machine, client_key).ok();
+        }
 
         if let Ok(channel) = session.channel_open_session().await {
             GuestOsReader::new(self.context)
