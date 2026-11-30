@@ -1,5 +1,5 @@
 use crate::error::{Error, FsOperation, Result};
-use crate::platform::{Access, FileLock, FileSystem, OsSystem};
+use crate::platform::{FileLock, FileSystem, OsSystem};
 use std::fs::{self, TryLockError};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -39,7 +39,6 @@ impl FileSystem for OsSystem {
             .map(|disk| disk.available_space())
     }
 
-    // Creates a directory only the owner may enter. Windows inherits the ACL.
     fn create_dir(&self, path: &Path) -> Result<()> {
         let mut builder = fs::DirBuilder::new();
         builder.recursive(true);
@@ -65,17 +64,15 @@ impl FileSystem for OsSystem {
             .map_err(|e| Error::from_fs(FsOperation::ReadDir, path, e))
     }
 
-    fn create_file(&self, path: &Path, access: Access) -> Result<Box<dyn Write>> {
+    fn create_file(&self, path: &Path) -> Result<Box<dyn Write>> {
         let mut options = fs::OpenOptions::new();
         options.write(true).create(true).truncate(true);
 
         #[cfg(unix)]
-        if access == Access::Private {
+        {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        #[cfg(not(unix))]
-        let _ = access;
 
         options
             .open(path)

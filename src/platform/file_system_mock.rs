@@ -1,5 +1,5 @@
 use crate::error::{Error, FsOperation, Result};
-use crate::platform::{Access, FileLock, FileSystem, SystemMock};
+use crate::platform::{FileLock, FileSystem, SystemMock};
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -135,7 +135,7 @@ impl FileSystem for SystemMock {
             .collect())
     }
 
-    fn create_file(&self, path: &Path, _access: Access) -> Result<Box<dyn Write>> {
+    fn create_file(&self, path: &Path) -> Result<Box<dyn Write>> {
         self.lock_file_system().set_file(path, &[]);
         Ok(Box::new(FileWriterMock {
             path: path.to_path_buf(),
@@ -216,7 +216,7 @@ impl FileSystem for SystemMock {
 
 #[cfg(test)]
 mod tests {
-    use crate::platform::{Access, FileSystem, SystemMock};
+    use crate::platform::{FileSystem, SystemMock};
     use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
 
@@ -261,9 +261,7 @@ mod tests {
     fn create_file_then_get_written_file_returns_written_bytes() {
         let system = SystemMock::new();
 
-        let mut file = system
-            .create_file(Path::new("/data/out.txt"), Access::Normal)
-            .unwrap();
+        let mut file = system.create_file(Path::new("/data/out.txt")).unwrap();
         file.write_all(b"hello ").unwrap();
         file.write_all(b"world").unwrap();
 

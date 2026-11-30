@@ -2,7 +2,7 @@ use crate::cloudinit::iso_image::IsoImage;
 use crate::cloudinit::{MetaDataFactory, UserDataFactory};
 use crate::error::Result;
 use crate::models::{Environment, Instance};
-use crate::platform::{Access, System};
+use crate::platform::System;
 use crate::ssh::SshKeyGenerator;
 
 #[derive(Default)]
@@ -40,7 +40,7 @@ impl CloudInitImageFactory {
             ("user-data", user_data.as_bytes()),
         ];
         let image = IsoImage::build("cidata", &files);
-        system.write_file(&cloud_init_path, &image, Access::Normal)?;
+        system.write_file(&cloud_init_path, &image)?;
         Ok(())
     }
 }

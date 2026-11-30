@@ -1,4 +1,5 @@
 use crate::error::{Error, FsOperation, Result};
+use crate::platform::FileSystem;
 use crate::platform::{Child, ChildExit, ChildInput, ChildOutput, OsSystem, Process, SpawnMode};
 use crate::util::CommandLine;
 use std::fs::File;
@@ -93,8 +94,8 @@ impl Process for OsSystem {
                     .stderr(Stdio::piped());
             }
             SpawnMode::Detached(path) => {
+                self.create_file(&path)?;
                 let map_error = |e| Error::from_fs(FsOperation::CreateFile, &path, e);
-                File::create(&path).map_err(map_error)?;
                 let opened = File::options().append(true).open(&path);
                 let file = opened.map_err(map_error)?;
                 let stderr = file.try_clone().map_err(map_error)?;

@@ -42,7 +42,7 @@ mod tests {
     use super::*;
     use crate::commands::ContextBuilder;
     use crate::models::Instance;
-    use crate::platform::{Access, FileSystem, SystemMock};
+    use crate::platform::{FileSystem, SystemMock};
     use std::sync::Arc;
 
     fn build_context(log: Option<&[u8]>) -> (commands::Context, Arc<SystemMock>) {
@@ -54,7 +54,7 @@ mod tests {
         let path = builder.get_env().get_log_file("test");
         let system = Arc::clone(builder.get_system());
         if let Some(log) = log {
-            system.write_file(&path, log, Access::Normal).unwrap();
+            system.write_file(&path, log).unwrap();
         }
         (builder.build(), system)
     }
