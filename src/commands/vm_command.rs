@@ -2,7 +2,7 @@ use crate::actions::{LoadInstanceAction, ModifyInstanceAction, StartInstanceActi
 use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::models::Instance;
-use crate::ssh::SshClient;
+use crate::ssh::{GuestOsReader, SshClient, SshSession};
 use crate::vm::VmServer;
 use clap::Parser;
 use std::convert::Infallible;
@@ -49,18 +49,19 @@ impl VmCommand {
         let mut instance = instance.clone();
         let ssh = SshClient::new(context);
 
-        let mut result = loop {
+        let login = loop {
             match ssh.try_login(&mut instance).await {
-                Ok(false) if first_boot => {}
-                Ok(_) => break Ok(()),
+                Ok(None) if first_boot => {}
+                Ok(session) => break Ok(session),
                 Err(Error::SshConnectionFailed(_)) => {}
                 Err(error) => break Err(error),
             }
             tokio::time::sleep(LOGIN_RETRY_DELAY).await;
         };
-        if result.is_ok() && first_boot {
-            result = self.run_setup_commands(context, &mut instance).await;
-        }
+        let result = match login {
+            Ok(Some(session)) => self.prepare_guest(context, &session, &mut instance).await,
+            other => other.map(|_| ()),
+        };
         if let Err(error) = result {
             console.error(&error.to_string());
         }
@@ -68,22 +69,27 @@ impl VmCommand {
         std::future::pending().await
     }
 
-    async fn run_setup_commands(
+    async fn prepare_guest(
         &self,
         context: &commands::Context,
+        session: &SshSession,
         instance: &mut Instance,
     ) -> Result<()> {
+        let name = instance.name.clone();
+        let mut ssh = SshClient::new(context);
+        if let Ok(channel) = ssh.open_session_channel(session, &name).await {
+            GuestOsReader::new(context).refresh(channel, instance).await;
+        }
+        if !instance.first_boot {
+            return Ok(());
+        }
+
         if let Some(cmd) = &instance.execute {
-            let name = instance.name.as_str();
-            let key = context.get_env().get_ssh_private_key_file(name);
-            let user = instance.user.as_str();
-            let port = instance.ssh_port;
-            let mut ssh = SshClient::new(context);
             ssh.set_cmd(Some(cmd.clone()));
-            let channel = ssh.open_channel(name, &key, user, port).await?;
-            match ssh.shell(name, channel).await? {
+            let channel = ssh.open_session_channel(session, &name).await?;
+            match ssh.shell(&name, channel).await? {
                 0 => {}
-                255 => return Err(Error::SshConnectionFailed(name.to_string())),
+                255 => return Err(Error::SshConnectionFailed(name)),
                 code => {
                     let message = format!("Setup commands failed with exit code {code}");
                     context.get_console().error(&message);

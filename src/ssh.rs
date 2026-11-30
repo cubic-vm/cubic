@@ -9,5 +9,5 @@ pub use guest_os_reader::GuestOsReader;
 pub use host_key_checker::{HostKeyChecker, KeyCheck};
 pub use port_checker::PortChecker;
 pub use sftp_path::SftpPath;
-pub use ssh_client::SshClient;
+pub use ssh_client::{SshClient, SshSession};
 pub use ssh_key_generator::SshKeyGenerator;
