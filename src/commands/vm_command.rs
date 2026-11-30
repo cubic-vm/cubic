@@ -59,15 +59,40 @@ impl VmCommand {
             tokio::time::sleep(LOGIN_RETRY_DELAY).await;
         };
         if result.is_ok() && first_boot {
-            result = ModifyInstanceAction::new().run(context, &mut instance, |instance| {
-                instance.first_boot = false;
-            });
+            result = self.run_setup_commands(context, &mut instance).await;
         }
         if let Err(error) = result {
             console.error(&error.to_string());
         }
         server.set_running();
         std::future::pending().await
+    }
+
+    async fn run_setup_commands(
+        &self,
+        context: &commands::Context,
+        instance: &mut Instance,
+    ) -> Result<()> {
+        if let Some(cmd) = &instance.execute {
+            let name = instance.name.as_str();
+            let key = context.get_env().get_ssh_private_key_file(name);
+            let user = instance.user.as_str();
+            let port = instance.ssh_port;
+            let mut ssh = SshClient::new(context);
+            ssh.set_cmd(Some(cmd.clone()));
+            let channel = ssh.open_channel(name, &key, user, port).await?;
+            match ssh.shell(name, channel).await? {
+                0 => {}
+                255 => return Err(Error::SshConnectionFailed(name.to_string())),
+                code => {
+                    let message = format!("Setup commands failed with exit code {code}");
+                    context.get_console().error(&message);
+                }
+            }
+        }
+        ModifyInstanceAction::new().run(context, instance, |instance| {
+            instance.first_boot = false;
+        })
     }
 }
 

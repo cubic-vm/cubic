@@ -20,12 +20,12 @@ A template is a plain TOML file. Save this one as ``template.toml``:
     memory = "2G"
 
     run = [
-      "echo built by cubic > /etc/cubic-tutorial"
+      "echo built by cubic | sudo tee /etc/cubic-tutorial"
     ]
 
 Only ``version`` is mandatory. The other fields use the same form as the
-command line, and the ``run`` list holds commands the guest executes as root on
-its first boot, which is why the example can write to ``/etc``.
+command line, and the ``run`` list holds commands the guest executes as the
+default user on its first boot. The example uses ``sudo`` to write to ``/etc``.
 
 Create Two VM Instances
 -----------------------
