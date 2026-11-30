@@ -3,7 +3,9 @@ use crate::error::{Error, Result};
 use crate::models::Instance;
 use crate::platform::{Listener, Socket};
 use crate::qemu::QemuMonitorClient;
-use crate::vm::vm_message::{INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, VmMessage, VmMethod};
+use crate::vm::vm_message::{
+    API_VERSION, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, VmMessage, VmMethod,
+};
 use crate::vm::{VmControl, VmState};
 use serde_json::Value;
 use std::cell::Cell;
@@ -77,6 +79,7 @@ impl<'a> VmServer<'a> {
 
     async fn answer_request(&self, method: VmMethod, monitor: &mut QemuMonitorClient) -> VmMessage {
         let result = match method {
+            VmMethod::GetApiVersion => Ok(API_VERSION.into()),
             VmMethod::Stop => self.stop(monitor, false),
             VmMethod::Quit => self.stop(monitor, true),
             VmMethod::GetState => serde_json::to_value(self.state.get()).map_err(Into::into),
@@ -202,6 +205,14 @@ mod tests {
             assert_eq!(reply, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}\n");
             assert!(qmp.ends_with(&format!(r#"{{"id":"1","execute":"{command}"}}"#)));
         }
+    }
+
+    #[tokio::test]
+    async fn test_get_api_version_replies_with_the_api_version() {
+        let (reply, qmp) = send_line(&build_request("get-api-version")).await;
+
+        assert_eq!(reply, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":1}\n");
+        assert!(qmp.is_empty());
     }
 
     #[tokio::test]
