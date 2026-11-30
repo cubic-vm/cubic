@@ -1,8 +1,14 @@
-use crate::actions::{LoadInstanceAction, StartInstanceAction};
+use crate::actions::{LoadInstanceAction, ModifyInstanceAction, StartInstanceAction};
 use crate::commands::{self, Command};
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::models::Instance;
+use crate::ssh::SshClient;
 use crate::vm::VmServer;
 use clap::Parser;
+use std::convert::Infallible;
+use std::time::Duration;
+
+const LOGIN_RETRY_DELAY: Duration = Duration::from_secs(1);
 
 #[derive(Parser)]
 #[clap(hide = true)]
@@ -26,7 +32,42 @@ impl Command for VmCommand {
         tokio::select! {
             result = action.run(context, &self.qemu_args, self.accel.value) => result.map(|_| 0),
             never = server.run() => match never {},
+            never = self.wait_for_login(context, &instance, &server) => match never {},
         }
+    }
+}
+
+impl VmCommand {
+    async fn wait_for_login(
+        &self,
+        context: &commands::Context,
+        instance: &Instance,
+        server: &VmServer<'_>,
+    ) -> Infallible {
+        let console = context.get_console();
+        let first_boot = instance.first_boot;
+        let mut instance = instance.clone();
+        let ssh = SshClient::new(context);
+
+        let mut result = loop {
+            match ssh.try_login(&mut instance).await {
+                Ok(false) if first_boot => {}
+                Ok(_) => break Ok(()),
+                Err(Error::SshConnectionFailed(_)) => {}
+                Err(error) => break Err(error),
+            }
+            tokio::time::sleep(LOGIN_RETRY_DELAY).await;
+        };
+        if result.is_ok() && first_boot {
+            result = ModifyInstanceAction::new().run(context, &mut instance, |instance| {
+                instance.first_boot = false;
+            });
+        }
+        if let Err(error) = result {
+            console.error(&error.to_string());
+        }
+        server.set_running();
+        std::future::pending().await
     }
 }
 

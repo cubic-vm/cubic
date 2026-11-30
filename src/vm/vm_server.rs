@@ -3,7 +3,6 @@ use crate::error::{Error, Result};
 use crate::models::Instance;
 use crate::platform::{Listener, Socket};
 use crate::qemu::QemuMonitorClient;
-use crate::ssh::PortChecker;
 use crate::vm::vm_message::{INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, VmMessage, VmMethod};
 use crate::vm::{VmControl, VmState};
 use serde_json::Value;
@@ -15,7 +14,6 @@ use std::time::Duration;
 
 const ACCEPT_INTERVAL: Duration = Duration::from_millis(50);
 const SERVER_ERROR: i64 = -32000;
-const SSH_PROBE_TIMEOUT: Duration = Duration::from_millis(200);
 
 pub struct VmServer<'a> {
     context: &'a Context,
@@ -81,7 +79,7 @@ impl<'a> VmServer<'a> {
         let result = match method {
             VmMethod::Stop => self.stop(monitor, false),
             VmMethod::Quit => self.stop(monitor, true),
-            VmMethod::GetState => serde_json::to_value(self.get_state().await).map_err(Into::into),
+            VmMethod::GetState => serde_json::to_value(self.state.get()).map_err(Into::into),
             VmMethod::Unknown => {
                 return VmMessage::build_error(METHOD_NOT_FOUND, "Method not found");
             }
@@ -102,22 +100,13 @@ impl<'a> VmServer<'a> {
         Ok(Value::Null)
     }
 
-    async fn get_state(&self) -> VmState {
-        if self.state.get() == VmState::Starting && self.is_ssh_ready().await {
+    pub fn set_running(&self) {
+        if self.state.get() == VmState::Starting {
             self.state.set(VmState::Running);
             let name = &self.instance.name;
             let console = self.context.get_console();
             console.info(&format!("Started VM instance '{name}'"));
         }
-        self.state.get()
-    }
-
-    async fn is_ssh_ready(&self) -> bool {
-        let checker = PortChecker::new();
-        let system = self.context.get_system();
-        let probe = checker.is_ssh_ready(system, self.instance.ssh_port);
-        let ready = tokio::time::timeout(SSH_PROBE_TIMEOUT, probe).await;
-        ready.unwrap_or(false)
     }
 }
 
@@ -235,24 +224,20 @@ mod tests {
         let builder = ContextBuilder::new(SystemMock::new());
         let system = Arc::clone(builder.get_system());
         let context = builder.build();
-        let instance = build_instance();
-        let server = VmServer::bind(&context, &instance).unwrap();
+        let server = VmServer::bind(&context, &build_instance()).unwrap();
         let get_state = build_request("get-state");
         let (_, mut monitor) = build_running_monitor();
 
         let reply = ask(&server, &mut monitor, &get_state).await;
         assert!(reply.contains(r#""result":"starting""#));
 
-        system.insert_replying_port(instance.ssh_port, b"SSH-2.0-OpenSSH_10.3\r\n");
-        let reply = ask(&server, &mut monitor, &get_state).await;
-        assert!(reply.contains(r#""result":"running""#));
-
-        system.insert_replying_port(instance.ssh_port, b"");
+        server.set_running();
         let reply = ask(&server, &mut monitor, &get_state).await;
         assert!(reply.contains(r#""result":"running""#));
         assert_eq!(system.get_output(), "info: Started VM instance 'test'\n");
 
         ask(&server, &mut monitor, &build_request("stop")).await;
+        server.set_running();
         let reply = ask(&server, &mut monitor, &get_state).await;
         assert!(reply.contains(r#""result":"stopping""#));
     }
