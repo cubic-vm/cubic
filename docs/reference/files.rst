@@ -53,6 +53,9 @@ Files in an Instance Directory
        :ref:`guest config`.
    * - ``qemu.pid``
      - Process id of QEMU. Present while the VM instance runs.
+   * - ``run.log``
+     - Log of the VM instance since its latest start. Shown by
+       :ref:`cubic log <ref_cubic_log>`.
    * - ``monitor.sock``, ``console.sock``
      - Unix domain sockets of the QEMU monitor and the serial console. QEMU
        listens on them while the VM instance runs.

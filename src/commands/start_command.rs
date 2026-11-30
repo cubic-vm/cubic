@@ -2,8 +2,7 @@ use crate::actions::{LoadInstanceAction, ModifyInstanceAction};
 use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::models::{DataSize, HOST_MEMORY_RESERVE, Instance, MIN_CPUS, ResourceAllocator};
-use crate::platform::Child;
-use crate::qemu::QemuMonitorClient;
+use crate::platform::SpawnMode;
 use crate::ssh::PortChecker;
 use crate::util::ResourceLock;
 use crate::view::ConfirmDialog;
@@ -13,9 +12,6 @@ use clap::Parser;
 use std::process::Command as ProcessCommand;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, BufReader};
-
-const LAUNCH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Start VM instances
 ///
@@ -80,11 +76,20 @@ impl Command for StartCommand {
 
                 self.fit_to_host(context, instance)?;
 
-                let monitor = context.get_monitor(instance);
                 let command = self.build_vm_command(context, instance);
-                let supervisor = context.get_system().spawn(command, true)?;
-                let launched = Self::forward_until_launched(context, &monitor, supervisor);
-                if let Ok(false) = tokio::time::timeout(LAUNCH_TIMEOUT, launched).await {
+                let log = context.get_env().get_log_file(&instance.name);
+                let system = context.get_system();
+                let mut supervisor = system.spawn(command, SpawnMode::Detached(log))?;
+                let mut tick = tokio::time::interval(Duration::from_millis(50));
+                let launched = loop {
+                    tokio::select! {
+                        success = supervisor.wait() => break success,
+                        _ = tick.tick() => if context.is_running(instance) {
+                            break true;
+                        },
+                    }
+                };
+                if !launched {
                     return Err(Error::StartFailed(instance.name.clone()));
                 }
             }
@@ -113,37 +118,6 @@ impl Command for StartCommand {
 }
 
 impl StartCommand {
-    async fn forward_until_launched(
-        context: &commands::Context,
-        monitor: &QemuMonitorClient,
-        mut supervisor: Box<dyn Child>,
-    ) -> bool {
-        let console = context.get_console();
-        let mut stdout = BufReader::new(supervisor.take_stdout()).lines();
-        let mut stderr = BufReader::new(supervisor.take_stderr()).lines();
-        let mut tick = tokio::time::interval(Duration::from_millis(50));
-        loop {
-            tokio::select! {
-                // Output first, so a launch is only seen once all of it is shown.
-                biased;
-                Ok(Some(line)) = stdout.next_line() => console.print(&line),
-                Ok(Some(line)) = stderr.next_line() => console.eprint(&line),
-                success = supervisor.wait() => {
-                    while let Ok(Some(line)) = stdout.next_line().await {
-                        console.print(&line);
-                    }
-                    while let Ok(Some(line)) = stderr.next_line().await {
-                        console.eprint(&line);
-                    }
-                    return success;
-                }
-                _ = tick.tick() => if monitor.is_running() {
-                    return true;
-                },
-            }
-        }
-    }
-
     fn build_vm_command(&self, context: &commands::Context, instance: &Instance) -> ProcessCommand {
         let mut command = ProcessCommand::new(context.get_system().get_current_exe());
         command.arg("vm").arg(&instance.name);
@@ -151,7 +125,7 @@ impl StartCommand {
         if let Some(args) = &self.qemu_args {
             command.arg(format!("--qemu-args={args}"));
         }
-        command.args(context.get_console().get_verbosity_arg());
+        command.arg("-v");
         command
     }
 
@@ -255,36 +229,42 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_starts_the_instance_through_the_supervisor() {
+    async fn test_starts_the_supervisor_with_its_output_in_the_log() {
         let line = "cubic vm test --accel off --qemu-args=-sandbox on -v";
-        let system = SystemMock::new().add_command_output(line, b"debug: launched\n");
-        let builder = ContextBuilder::new(system);
+        let output = b"debug: launched\n";
+        let system = SystemMock::new().add_command_output(line, output);
+        let mut builder = ContextBuilder::new(system);
         builder.add_instances(vec![build_instance()]);
+        let log = builder.get_env().get_log_file("test");
         let system = Arc::clone(builder.get_system());
-        let context = builder.build();
-        context.get_console().set_verbosity(1);
         let args = ["start", "--accel", "off", "--qemu-args=-sandbox on", "test"];
         let command = StartCommand::try_parse_from(args).unwrap();
 
-        command.run(&context).await.unwrap();
+        command.run(&builder.build()).await.unwrap();
 
         assert_eq!(system.get_executed_commands(), vec![line]);
-        assert!(system.get_output().ends_with("debug: launched\n"));
+        assert_eq!(system.get_written_file(log), Some(output.to_vec()));
+        assert_eq!(system.get_output(), "");
     }
 
     #[tokio::test]
-    async fn test_shows_the_error_of_a_failed_supervisor_and_names_the_instance() {
-        let line = "cubic vm test --accel auto";
-        let system = SystemMock::new().add_failing_command(line, "error: QEMU not found\n");
-        let builder = ContextBuilder::new(system);
+    async fn test_fails_with_the_error_of_the_supervisor_in_the_log() {
+        let line = "cubic vm test --accel auto -v";
+        let error = "error: QEMU not found\n";
+        let system = SystemMock::new().add_failing_command(line, error);
+        let mut builder = ContextBuilder::new(system);
         builder.add_instances(vec![build_instance()]);
+        let log = builder.get_env().get_log_file("test");
         let system = Arc::clone(builder.get_system());
         let command = StartCommand::try_parse_from(["start", "test"]).unwrap();
 
         let result = command.run(&builder.build()).await;
 
         assert!(matches!(result, Err(Error::StartFailed(name)) if name == "test"));
-        assert_eq!(system.get_output(), "error: QEMU not found\n");
+        assert_eq!(
+            system.get_written_file(log),
+            Some(error.as_bytes().to_vec())
+        );
     }
 
     #[tokio::test]

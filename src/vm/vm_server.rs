@@ -1,6 +1,7 @@
+use crate::commands::Context;
 use crate::error::{Error, Result};
-use crate::models::{Environment, Instance};
-use crate::platform::{Listener, Socket, System};
+use crate::models::Instance;
+use crate::platform::{Listener, Socket};
 use crate::qemu::QemuMonitorClient;
 use crate::ssh::PortChecker;
 use crate::vm::vm_message::{INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, VmMessage, VmMethod};
@@ -17,35 +18,39 @@ const SERVER_ERROR: i64 = -32000;
 const SSH_PROBE_TIMEOUT: Duration = Duration::from_millis(200);
 
 pub struct VmServer<'a> {
-    system: &'a dyn System,
+    context: &'a Context,
+    instance: Instance,
     path: PathBuf,
-    ssh_port: u16,
     listener: Box<dyn Listener>,
     state: Cell<VmState>,
 }
 
 impl<'a> VmServer<'a> {
-    pub fn bind(system: &'a dyn System, env: &Environment, instance: &Instance) -> Result<Self> {
-        let path = env.get_api_socket(&instance.name);
+    pub fn bind(context: &'a Context, instance: &Instance) -> Result<Self> {
+        let system = context.get_system();
+        let path = context.get_env().get_api_socket(&instance.name);
         if system.connect_socket(&path, None).is_ok() {
             return Err(Error::InstanceNotStopped(instance.name.clone()));
         }
         system.remove_file(&path).ok();
         let listener = system.bind_socket(&path)?;
         Ok(VmServer {
-            system,
+            context,
+            instance: instance.clone(),
             path,
-            ssh_port: instance.ssh_port,
             listener,
             state: Cell::new(VmState::Starting),
         })
     }
 
     // A fresh monitor per use keeps the single QMP client slot free
-    pub async fn run(&self, build_monitor: impl Fn() -> QemuMonitorClient) -> Infallible {
+    pub async fn run(&self) -> Infallible {
         loop {
             match self.accept_client() {
-                Some(socket) => self.handle_client(socket, &mut build_monitor()).await,
+                Some(socket) => {
+                    let mut monitor = self.context.get_monitor(&self.instance);
+                    self.handle_client(socket, &mut monitor).await;
+                }
                 None => tokio::time::sleep(ACCEPT_INTERVAL).await,
             }
         }
@@ -100,13 +105,17 @@ impl<'a> VmServer<'a> {
     async fn get_state(&self) -> VmState {
         if self.state.get() == VmState::Starting && self.is_ssh_ready().await {
             self.state.set(VmState::Running);
+            let name = &self.instance.name;
+            let console = self.context.get_console();
+            console.info(&format!("Started VM instance '{name}'"));
         }
         self.state.get()
     }
 
     async fn is_ssh_ready(&self) -> bool {
         let checker = PortChecker::new();
-        let probe = checker.is_ssh_ready(self.system, self.ssh_port);
+        let system = self.context.get_system();
+        let probe = checker.is_ssh_ready(system, self.instance.ssh_port);
         let ready = tokio::time::timeout(SSH_PROBE_TIMEOUT, probe).await;
         ready.unwrap_or(false)
     }
@@ -114,14 +123,15 @@ impl<'a> VmServer<'a> {
 
 impl Drop for VmServer<'_> {
     fn drop(&mut self) {
-        self.system.remove_file(&self.path).ok();
+        self.context.get_system().remove_file(&self.path).ok();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::QMP_REPLIES;
+    use crate::commands::{ContextBuilder, QMP_REPLIES};
+    use crate::models::Environment;
     use crate::platform::{FileSystem, Network, SystemMock};
     use crate::vm::VmClient;
     use std::path::Path;
@@ -138,10 +148,10 @@ mod tests {
 
     #[test]
     fn test_bind_fails_while_a_vm_answers() {
-        let env = Environment::default();
-        let system = SystemMock::new().add_socket(env.get_api_socket("test"), b"");
+        let path = Environment::default().get_api_socket("test");
+        let context = ContextBuilder::new(SystemMock::new().add_socket(path, b"")).build();
 
-        let result = VmServer::bind(&system, &env, &build_instance());
+        let result = VmServer::bind(&context, &build_instance());
 
         assert!(matches!(result, Err(Error::InstanceNotStopped(name)) if name == "test"));
     }
@@ -150,12 +160,14 @@ mod tests {
     fn test_bind_replaces_a_leftover_socket_file() {
         let env = Environment::default();
         let path = env.get_api_socket("test");
-        let system = SystemMock::new().add_file(&path, b"");
+        let builder = ContextBuilder::new(SystemMock::new().add_file(&path, b""));
+        let system = Arc::clone(builder.get_system());
+        let context = builder.build();
 
-        let _server = VmServer::bind(&system, &env, &build_instance()).unwrap();
+        let _server = VmServer::bind(&context, &build_instance()).unwrap();
 
         assert!(!system.exists_path(&path));
-        assert!(VmClient::connect(&system, &env, &build_instance()).is_ok());
+        assert!(VmClient::connect(system.as_ref(), &env, &build_instance()).is_ok());
     }
 
     async fn ask(server: &VmServer<'_>, monitor: &mut QemuMonitorClient, line: &str) -> String {
@@ -179,8 +191,8 @@ mod tests {
     }
 
     async fn send_line(line: &str) -> (String, String) {
-        let system = SystemMock::new();
-        let server = VmServer::bind(&system, &Environment::default(), &build_instance()).unwrap();
+        let context = ContextBuilder::new(SystemMock::new()).build();
+        let server = VmServer::bind(&context, &build_instance()).unwrap();
         let (qemu, mut monitor) = build_running_monitor();
 
         let reply = ask(&server, &mut monitor, line).await;
@@ -220,9 +232,11 @@ mod tests {
 
     #[tokio::test]
     async fn test_get_state_follows_the_lifecycle() {
-        let system = SystemMock::new();
+        let builder = ContextBuilder::new(SystemMock::new());
+        let system = Arc::clone(builder.get_system());
+        let context = builder.build();
         let instance = build_instance();
-        let server = VmServer::bind(&system, &Environment::default(), &instance).unwrap();
+        let server = VmServer::bind(&context, &instance).unwrap();
         let get_state = build_request("get-state");
         let (_, mut monitor) = build_running_monitor();
 
@@ -236,6 +250,7 @@ mod tests {
         system.insert_replying_port(instance.ssh_port, b"");
         let reply = ask(&server, &mut monitor, &get_state).await;
         assert!(reply.contains(r#""result":"running""#));
+        assert_eq!(system.get_output(), "info: Started VM instance 'test'\n");
 
         ask(&server, &mut monitor, &build_request("stop")).await;
         let reply = ask(&server, &mut monitor, &get_state).await;

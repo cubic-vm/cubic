@@ -28,6 +28,7 @@ pub enum Commands {
     Restore(commands::RestoreCommand),
     Delete(commands::DeleteCommand),
     Prune(commands::PruneCommand),
+    Log(commands::LogCommand),
     Completions(commands::CompletionsCommand),
     Vm(commands::VmCommand),
 }
@@ -107,6 +108,7 @@ impl CommandDispatcher {
             Commands::Exec(cmd) => cmd.run(context).await,
             Commands::Delete(cmd) => cmd.run(context).await,
             Commands::Prune(cmd) => cmd.run(context).await,
+            Commands::Log(cmd) => cmd.run(context).await,
             Commands::Completions(cmd) => cmd.run(context).await,
             Commands::Vm(cmd) => cmd.run(context).await,
         };

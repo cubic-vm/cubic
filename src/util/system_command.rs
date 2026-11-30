@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use crate::platform::Process;
+use crate::platform::{Process, SpawnMode};
 use crate::util::CommandLine;
 use std::process::Command;
 use std::time::Duration;
@@ -23,7 +23,7 @@ impl SystemCommand {
         timeout: Option<Duration>,
     ) -> Result<Vec<u8>> {
         let line = self.command.get_command();
-        let mut child = process.spawn(self.command, false)?;
+        let mut child = process.spawn(self.command, SpawnMode::Attached)?;
         let mut input = child.take_stdin();
         let mut stdout = child.take_stdout();
         let mut stderr = child.take_stderr();

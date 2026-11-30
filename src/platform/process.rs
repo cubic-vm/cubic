@@ -1,4 +1,5 @@
 use crate::error::Result;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Command;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -14,7 +15,11 @@ pub trait Child {
     fn take_stderr(&mut self) -> ChildOutput;
 }
 
+pub enum SpawnMode {
+    Attached,
+    Detached(PathBuf),
+}
+
 pub trait Process {
-    // A detached child outlives cubic. Any other child dies with its handle.
-    fn spawn(&self, command: Command, detach: bool) -> Result<Box<dyn Child>>;
+    fn spawn(&self, command: Command, mode: SpawnMode) -> Result<Box<dyn Child>>;
 }

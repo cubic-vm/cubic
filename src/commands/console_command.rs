@@ -60,8 +60,7 @@ impl Command for ConsoleCommand {
                 if let Ok(socket) = system.connect_socket(&socket_path, None) {
                     return Ok(socket);
                 }
-                // The monitor opens after the spawn, so only a vanished one means exit
-                let running = context.get_monitor(&instance).is_running();
+                let running = context.is_running(&instance);
                 if was_running && !running {
                     return Err(Error::InstanceNotRunning(instance.name.clone()));
                 }
