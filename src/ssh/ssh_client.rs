@@ -2,7 +2,7 @@ use crate::actions::{LoadInstanceAction, ModifyInstanceAction};
 use crate::commands::Context;
 use crate::error::Error;
 use crate::models::{Instance, TargetInstancePath};
-use crate::ssh::{GuestOsReader, HostKeyChecker, KeyCheck, PortChecker, SftpPath, SshKeyGenerator};
+use crate::ssh::{HostKeyChecker, KeyCheck, PortChecker, SftpPath, SshKeyGenerator};
 use crate::util;
 use crate::view::{ConfirmDialog, Console};
 use russh::keys::*;
@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex};
 use tokio::io::AsyncWriteExt;
 use tokio_util::codec::FramedRead;
 use tokio_util::io::StreamReader;
+
+pub type SshSession = client::Handle<ServerKeyHandler>;
 
 #[derive(PartialEq)]
 enum AuthMethod {
@@ -54,7 +56,7 @@ pub struct SshClient<'a> {
 /// Verifies the host key of the guest. The handler is moved into the russh
 /// session, so it cannot borrow the console or the context. It records the
 /// offered key instead and lets the caller report and store it.
-struct ServerKeyHandler {
+pub struct ServerKeyHandler {
     pinned: Option<String>,
     offered: Arc<Mutex<Option<String>>>,
 }
@@ -286,7 +288,7 @@ impl<'a> SshClient<'a> {
         Ok(session)
     }
 
-    pub async fn try_login(&self, instance: &mut Instance) -> Result<bool, Error> {
+    pub async fn try_login(&self, instance: &mut Instance) -> Result<Option<SshSession>, Error> {
         let machine = instance.name.clone();
         let user = instance.user.as_str().to_owned();
         let port = instance.ssh_port;
@@ -298,9 +300,9 @@ impl<'a> SshClient<'a> {
             return Err(Error::SshConnectionFailed(machine));
         }
         let mut session = self.connect(&machine, port, instance).await?;
-        Ok(self
-            .authenticate_with_keys(&mut session, &user, &[key])
-            .await)
+        let keys = [key];
+        let auth = self.authenticate_with_keys(&mut session, &user, &keys);
+        Ok(auth.await.then_some(session))
     }
 
     pub async fn open_channel(
@@ -318,13 +320,14 @@ impl<'a> SshClient<'a> {
         if auth_method == AuthMethod::Deprecated {
             self.warn_deprecated_auth(machine, client_key).ok();
         }
+        self.open_session_channel(&session, machine).await
+    }
 
-        if let Ok(channel) = session.channel_open_session().await {
-            GuestOsReader::new(self.context)
-                .refresh(channel, &mut instance)
-                .await;
-        }
-
+    pub async fn open_session_channel(
+        &self,
+        session: &SshSession,
+        machine: &str,
+    ) -> Result<Channel<client::Msg>, Error> {
         session
             .channel_open_session()
             .await
