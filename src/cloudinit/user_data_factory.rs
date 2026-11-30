@@ -10,21 +10,6 @@ impl UserDataFactory {
             "doas" => format!("doas: [permit nopass {user}]"),
             _ => "sudo: ALL=(ALL) NOPASSWD:ALL".to_string(),
         };
-        let execute = instance
-            .execute
-            .as_ref()
-            .map(|execute| {
-                format!(
-                    "runcmd:\n\u{20}\u{20}- \"{}\"\n",
-                    execute
-                        .replace('\\', "\\\\")
-                        .replace('"', "\\\"")
-                        .replace('\n', "\\n")
-                        .replace('\r', "\\r")
-                        .replace('\t', "\\t")
-                )
-            })
-            .unwrap_or_default();
 
         format!(
             "\
@@ -41,8 +26,7 @@ impl UserDataFactory {
             timezone: {timezone}\n\
             write_files:\n\
             \u{20}\u{20}- path: /etc/ssh/sshd_config.d/10-cubic.conf\n\
-            \u{20}\u{20}\u{20}\u{20}content: \"AcceptEnv *\\n\"\n\
-            {execute}"
+            \u{20}\u{20}\u{20}\u{20}content: \"AcceptEnv *\\n\"\n"
         )
     }
 }
@@ -53,11 +37,10 @@ mod tests {
     use crate::models::UserName;
     use std::str::FromStr;
 
-    fn build_instance(os: Option<&str>, execute: Option<&str>) -> Instance {
+    fn build_instance(os: Option<&str>) -> Instance {
         Instance {
             user: UserName::from_str("tux").unwrap(),
             os: os.map(str::to_string),
-            execute: execute.map(str::to_string),
             ..Instance::default()
         }
     }
@@ -67,8 +50,8 @@ mod tests {
     }
 
     #[test]
-    fn test_write_user_data_without_execute() {
-        let instance = build_instance(None, None);
+    fn test_write_user_data() {
+        let instance = build_instance(None);
         let actual = UserDataFactory.create(&instance, "pubkey", &build_timezone());
         let expected = r#"#cloud-config
 users:
@@ -92,8 +75,8 @@ write_files:
     }
 
     #[test]
-    fn test_write_user_data_for_alpine_with_execute() {
-        let instance = build_instance(Some("alpine:3.22"), Some("\"doas apk add vim\""));
+    fn test_write_user_data_for_alpine() {
+        let instance = build_instance(Some("alpine:3.22"));
         let actual = UserDataFactory.create(&instance, "pubkey", &build_timezone());
         let expected = r#"#cloud-config
 users:
@@ -109,26 +92,10 @@ timezone: Region/City
 write_files:
   - path: /etc/ssh/sshd_config.d/10-cubic.conf
     content: "AcceptEnv *\n"
-runcmd:
-  - "\"doas apk add vim\""
 "#;
         assert_eq!(
             actual, expected,
             "\nActual: {actual}\nExpected: {expected}\n"
-        )
-    }
-
-    #[test]
-    fn test_write_user_data_escapes_execute() {
-        let instance = build_instance(None, Some("a\\b\t\"c\"\nd\re"));
-        let actual = UserDataFactory.create(&instance, "pubkey", &build_timezone());
-
-        let expected_runcmd = r#"runcmd:
-  - "a\\b\t\"c\"\nd\re"
-"#;
-        assert!(
-            actual.ends_with(expected_runcmd),
-            "\nActual: {actual}\nExpected suffix: {expected_runcmd}\n"
         )
     }
 }

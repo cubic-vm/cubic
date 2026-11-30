@@ -23,7 +23,7 @@ field falls back to the Cubic default:
 
     ports = ["8000:80"]
 
-    run = ["apt install -y vim"]
+    run = ["sudo apt install -y vim"]
 
 The fields use the same form as the command line, for example ``4G`` for memory
 and ``8000:80`` for a forwarded port. The ``run`` list holds shell commands the

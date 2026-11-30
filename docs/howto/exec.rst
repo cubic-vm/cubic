@@ -101,13 +101,13 @@ Run a Command at Creation
 -------------------------
 
 ``cubic exec`` runs whenever you like and needs a guest that already exists.
-``cubic create --exec`` is the other one, a command cloud-init runs as root once
-on the first boot, which is where package installs for a fresh VM instance
-belong:
+``cubic create --execute`` is the other one, a command the guest runs once on
+the first boot as the default user, which is where package installs for a fresh
+VM instance belong. ``cubic log`` shows its output:
 
 .. code-block::
 
-    $ cubic create builder --image ubuntu --exec "apt install -y build-essential"
+    $ cubic create builder --image ubuntu --execute "sudo apt install -y build-essential"
 
 :ref:`template file` sets the same thing with the ``run`` list.
 

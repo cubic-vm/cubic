@@ -11,6 +11,10 @@ The seed image is built once, when the VM instance is created, and cloud-init
 reads it on the first boot only. Later boots ignore it, so a change here needs a
 new VM instance.
 
+The commands of ``--execute`` and the ``run`` list of a :ref:`template file`
+are not part of the seed image. Cubic runs them over SSH as the default user
+once the account works, and ``cubic log`` shows their output.
+
 Metadata
 --------
 
@@ -76,10 +80,6 @@ System Settings
      - Written with ``AcceptEnv *``, so the guest accepts every variable that
        ``cubic ssh --env`` and ``cubic exec --env`` send. See
        :ref:`forward env vars`.
-   * - ``runcmd``
-     - The commands of ``--exec``, joined with ``&&``, or the ``run`` list of a
-       :ref:`template file`. cloud-init runs them as root once at the end of the
-       first boot, so they need no ``sudo``.
 
 What Cubic Does Not Configure
 -----------------------------

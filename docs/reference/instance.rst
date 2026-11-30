@@ -57,8 +57,9 @@ Fields
        the shorter ``host:guest`` form instead.
    * - ``execute``
      - shell command
-     - Commands the guest runs once on its first boot. Several ``--exec``
-       arguments are joined with ``&&``.
+     - Commands the guest runs once on its first boot, as the default user.
+       Several ``--execute`` arguments are joined with ``&&``. ``cubic log``
+       shows their output.
    * - ``isolate``
      - ``true`` or ``false``
      - Cuts the guest off the network.

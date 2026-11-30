@@ -48,7 +48,7 @@ the template.
      - Forwarded ports, with an optional protocol such as ``"5353:53/udp"``.
    * - ``run``
      - list of shell commands
-     - Commands the guest runs once on its first boot, as root.
+     - Commands the guest runs once on its first boot, as the default user.
 
 Example
 -------
@@ -70,8 +70,8 @@ Example
       "5353:53/udp"          # forward guest DNS port to host UDP port 5353
     ]
 
-    run = [                  # optional, run once on the first boot as root
-      "apt update",
-      "apt full-upgrade -y",
-      "apt install -y vim"
+    run = [                  # optional, run once on the first boot as the default user
+      "sudo apt update",
+      "sudo apt full-upgrade -y",
+      "sudo apt install -y vim"
     ]
