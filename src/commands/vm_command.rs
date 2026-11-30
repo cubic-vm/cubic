@@ -17,13 +17,15 @@ pub struct VmCommand {
 
 impl Command for VmCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
-        let instance = LoadInstanceAction::new().run(context, self.instance.value.as_str())?;
-        let server = VmServer::bind(context.get_system(), context.get_env(), &instance)?;
+        let name = self.instance.value.as_str();
+        let console = context.get_console();
+        console.info(&format!("Starting VM instance '{name}'"));
+        let instance = LoadInstanceAction::new().run(context, name)?;
+        let server = VmServer::bind(context, &instance)?;
         let mut action = StartInstanceAction::new(&instance);
-        let build_monitor = || context.get_monitor(&instance);
         tokio::select! {
             result = action.run(context, &self.qemu_args, self.accel.value) => result.map(|_| 0),
-            never = server.run(build_monitor) => match never {},
+            never = server.run() => match never {},
         }
     }
 }

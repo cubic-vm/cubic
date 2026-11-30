@@ -1,8 +1,10 @@
 use crate::error::{Error, Result};
-use crate::platform::{Child, ChildExit, ChildInput, ChildOutput, Process, SystemMock};
+use crate::platform::{
+    Access, Child, ChildExit, ChildInput, ChildOutput, FileSystem, Process, SpawnMode, SystemMock,
+};
 use crate::util::CommandLine;
 use std::collections::HashMap;
-use std::io::Cursor;
+use std::io::{Cursor, Write};
 use std::process::Command;
 use tokio::io;
 
@@ -107,15 +109,20 @@ impl Child for ChildMock {
 }
 
 impl Process for SystemMock {
-    fn spawn(&self, command: Command, _detach: bool) -> Result<Box<dyn Child>> {
-        let child = self.commands.lock().unwrap().spawn(&command)?;
+    fn spawn(&self, command: Command, mode: SpawnMode) -> Result<Box<dyn Child>> {
+        let mut child = self.commands.lock().unwrap().spawn(&command)?;
+        if let SpawnMode::Detached(path) = mode {
+            let mut file = self.create_file(&path, Access::Normal)?;
+            file.write_all(&std::mem::take(&mut child.stdout)).ok();
+            file.write_all(&std::mem::take(&mut child.stderr)).ok();
+        }
         Ok(Box::new(child))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::platform::{Process, SystemMock};
+    use crate::platform::{Process, SpawnMode, SystemMock};
     use std::process::Command;
 
     #[test]
@@ -125,7 +132,7 @@ mod tests {
         let mut other = Command::new("qemu-img");
         other.arg("info").arg("b");
 
-        assert!(system.spawn(other, false).is_err());
+        assert!(system.spawn(other, SpawnMode::Attached).is_err());
     }
 
     #[test]
@@ -134,11 +141,11 @@ mod tests {
 
         let mut first = Command::new("echo");
         first.arg("one");
-        system.spawn(first, false).unwrap();
+        system.spawn(first, SpawnMode::Attached).unwrap();
 
         let mut second = Command::new("echo");
         second.arg("two");
-        system.spawn(second, false).ok();
+        system.spawn(second, SpawnMode::Attached).ok();
 
         // The failed attempt is recorded too, since the host was still asked
         // to run it.

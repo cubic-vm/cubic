@@ -75,6 +75,10 @@ impl Environment {
         self.get_instance_dir2(instance).join("console.sock")
     }
 
+    pub fn get_log_file(&self, instance: &str) -> PathBuf {
+        self.get_instance_dir2(instance).join("run.log")
+    }
+
     pub fn get_ssh_private_key_file(&self, instance: &str) -> PathBuf {
         self.get_instance_dir2(instance).join("ssh_client_key")
     }

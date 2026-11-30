@@ -124,7 +124,7 @@ pub enum Error {
     #[error("{}", format_qemu_not_found_help())]
     QemuNotFound,
 
-    #[error("Failed to start instance '{0}'")]
+    #[error("Failed to start instance '{0}'. Run 'cubic log {0}' for details.")]
     StartFailed(String),
 
     #[error("System command '{0}' was not found on PATH")]

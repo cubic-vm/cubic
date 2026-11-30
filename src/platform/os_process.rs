@@ -1,6 +1,7 @@
-use crate::error::{Error, Result};
-use crate::platform::{Child, ChildExit, ChildInput, ChildOutput, OsSystem, Process};
+use crate::error::{Error, FsOperation, Result};
+use crate::platform::{Child, ChildExit, ChildInput, ChildOutput, OsSystem, Process, SpawnMode};
 use crate::util::CommandLine;
+use std::fs::File;
 use std::io::ErrorKind;
 use std::process::{Command, Stdio};
 use tokio::io;
@@ -63,7 +64,9 @@ fn detach_from_session() -> std::io::Result<()> {
 }
 
 impl Process for OsSystem {
-    fn spawn(&self, mut command: Command, detach: bool) -> Result<Box<dyn Child>> {
+    fn spawn(&self, mut command: Command, mode: SpawnMode) -> Result<Box<dyn Child>> {
+        let detach = matches!(mode, SpawnMode::Detached(_));
+
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -82,10 +85,22 @@ impl Process for OsSystem {
             }
         }
 
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        match mode {
+            SpawnMode::Attached => {
+                command
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+            }
+            SpawnMode::Detached(path) => {
+                let map_error = |e| Error::from_fs(FsOperation::CreateFile, &path, e);
+                File::create(&path).map_err(map_error)?;
+                let opened = File::options().append(true).open(&path);
+                let file = opened.map_err(map_error)?;
+                let stderr = file.try_clone().map_err(map_error)?;
+                command.stdin(Stdio::null()).stdout(file).stderr(stderr);
+            }
+        }
         let mut command = tokio::process::Command::from(command);
         command.kill_on_drop(!detach);
         let child = command
