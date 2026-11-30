@@ -3,7 +3,6 @@ use crate::commands::Context;
 use crate::error::{Error, Result};
 use crate::instance::InstanceSerializer;
 use crate::models::Instance;
-use crate::platform::Access;
 
 #[derive(Default)]
 pub struct ModifyInstanceAction;
@@ -30,7 +29,7 @@ impl ModifyInstanceAction {
         apply(instance);
         let temp_path = path.with_added_extension("tmp");
         let content = InstanceSerializer::new().serialize(instance)?;
-        system.write_file(&temp_path, content.as_bytes(), Access::Normal)?;
+        system.write_file(&temp_path, content.as_bytes())?;
         system.rename_file(&temp_path, &path)
     }
 }
@@ -63,7 +62,7 @@ mod tests {
         assert_eq!((instance.cpus, instance.first_boot), (4, true));
 
         let system = context.get_system();
-        system.write_file(&path, b"cpus", Access::Normal).unwrap();
+        system.write_file(&path, b"cpus").unwrap();
         instance.cpus = 2;
         let result = action.run(&context, &mut instance, |i| i.first_boot = false);
         result.unwrap();

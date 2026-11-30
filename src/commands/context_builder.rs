@@ -1,7 +1,7 @@
 use crate::commands::Context;
 use crate::instance::InstanceSerializer;
 use crate::models::{Environment, Instance};
-use crate::platform::{Access, FileSystem, SystemMock};
+use crate::platform::{FileSystem, SystemMock};
 use crate::view::Console;
 use std::sync::Arc;
 
@@ -39,9 +39,7 @@ impl ContextBuilder {
             let path = self.env.get_instance_toml_config_file(&instance.name);
             let content = config.as_bytes();
             self.system.create_dir(&dir).unwrap();
-            self.system
-                .write_file(&path, content, Access::Normal)
-                .unwrap();
+            self.system.write_file(&path, content).unwrap();
         }
     }
 

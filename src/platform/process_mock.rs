@@ -1,6 +1,6 @@
 use crate::error::{Error, Result};
 use crate::platform::{
-    Access, Child, ChildExit, ChildInput, ChildOutput, FileSystem, Process, SpawnMode, SystemMock,
+    Child, ChildExit, ChildInput, ChildOutput, FileSystem, Process, SpawnMode, SystemMock,
 };
 use crate::util::CommandLine;
 use std::collections::HashMap;
@@ -112,7 +112,7 @@ impl Process for SystemMock {
     fn spawn(&self, command: Command, mode: SpawnMode) -> Result<Box<dyn Child>> {
         let mut child = self.commands.lock().unwrap().spawn(&command)?;
         if let SpawnMode::Detached(path) = mode {
-            let mut file = self.create_file(&path, Access::Normal)?;
+            let mut file = self.create_file(&path)?;
             file.write_all(&std::mem::take(&mut child.stdout)).ok();
             file.write_all(&std::mem::take(&mut child.stderr)).ok();
         }
