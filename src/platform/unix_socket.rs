@@ -1,13 +1,18 @@
+use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener};
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::thread;
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf};
 use tokio::runtime::Handle;
+use tokio::sync::{Mutex, mpsc};
 use tokio_util::io::SyncIoBridge;
 
 const BUFFER_SIZE: usize = 64 * 1024;
+const ACCEPT_QUEUE: usize = 16;
+const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 
 // Tokio lacks Unix sockets on Windows, so async use pumps the socket through a duplex.
 pub struct UnixStream {
@@ -85,5 +90,39 @@ impl AsyncWrite for UnixStream {
 
     fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
         self.get_bridge()?.poll_shutdown(context)
+    }
+}
+
+pub struct UnixListener {
+    receiver: Mutex<mpsc::Receiver<Box<dyn AsyncSocket>>>,
+}
+
+impl UnixListener {
+    pub fn spawn(listener: socket2::Socket) -> Self {
+        let (sender, receiver) = mpsc::channel::<Box<dyn AsyncSocket>>(ACCEPT_QUEUE);
+        thread::spawn(move || {
+            loop {
+                let Ok((socket, _)) = listener.accept() else {
+                    thread::sleep(ACCEPT_RETRY);
+                    continue;
+                };
+                let client = Box::new(UnixStream::new(socket));
+                if sender.blocking_send(client).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            receiver: Mutex::new(receiver),
+        }
+    }
+}
+
+impl Listener for UnixListener {
+    fn accept(&self) -> AsyncSocketFuture<'_> {
+        Box::pin(async move {
+            let client = self.receiver.lock().await.recv().await;
+            client.ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe).into())
+        })
     }
 }

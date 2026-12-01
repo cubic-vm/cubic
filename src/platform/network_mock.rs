@@ -134,8 +134,8 @@ impl AsyncWrite for SocketMock {
 struct ListenerMock;
 
 impl Listener for ListenerMock {
-    fn accept(&self) -> Result<Box<dyn AsyncSocket>> {
-        Err(std::io::Error::from(std::io::ErrorKind::WouldBlock).into())
+    fn accept(&self) -> AsyncSocketFuture<'_> {
+        Box::pin(std::future::pending())
     }
 }
 

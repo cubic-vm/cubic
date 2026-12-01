@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use crate::platform::unix_socket::UnixStream;
+use crate::platform::unix_socket::{UnixListener, UnixStream};
 use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener, Network, OsSystem};
 use socket2::{Domain, SockAddr, Type};
 use std::net::TcpListener;
@@ -37,16 +37,6 @@ impl Network for OsSystem {
         let socket = socket2::Socket::new(Domain::UNIX, Type::STREAM, None)?;
         socket.bind(&SockAddr::unix(path)?)?;
         socket.listen(SOCKET_BACKLOG)?;
-        socket.set_nonblocking(true)?;
-        Ok(Box::new(socket))
-    }
-}
-
-impl Listener for socket2::Socket {
-    fn accept(&self) -> Result<Box<dyn AsyncSocket>> {
-        let (socket, _) = socket2::Socket::accept(self)?;
-        // macOS and Windows pass the non-blocking mode on to accepted sockets
-        socket.set_nonblocking(false)?;
-        Ok(Box::new(UnixStream::new(socket)))
+        Ok(Box::new(UnixListener::spawn(socket)))
     }
 }
