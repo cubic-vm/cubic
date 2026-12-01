@@ -2,7 +2,7 @@ use crate::models::{Environment, Instance};
 use crate::platform::System;
 use crate::qemu::QemuMonitorClient;
 use crate::view::Console;
-use crate::vm::{VmClient, VmControl, VmState};
+use crate::vm::VmClient;
 use std::sync::Arc;
 
 pub struct Context {
@@ -40,32 +40,12 @@ impl Context {
         QemuMonitorClient::new(self.system.clone(), &self.env, instance)
     }
 
-    // Older instances have no API socket, and QEMU can outlive its
-    // supervisor, so a live monitor counts too
-    pub fn get_vm(&self, instance: &Instance) -> Option<Box<dyn VmControl>> {
-        if let Ok(api) = VmClient::connect(self.system.as_ref(), &self.env, instance) {
-            return Some(Box::new(api));
-        }
-        let monitor = self.get_monitor(instance);
-        if !monitor.is_running() {
-            return None;
-        }
-        Some(Box::new(monitor))
-    }
-
-    pub fn is_running(&self, instance: &Instance) -> bool {
-        self.get_vm(instance).is_some()
-    }
-
-    pub fn get_state(&self, instance: &Instance) -> VmState {
-        match self.get_vm(instance) {
-            Some(mut vm) => vm.get_state().unwrap_or(VmState::Running),
-            None => VmState::Stopped,
-        }
+    pub fn get_vm(&self, instance: &Instance) -> VmClient {
+        VmClient::new(self.system.clone(), &self.env, instance)
     }
 
     /// A stopped --rm instance that its session never cleaned up
     pub fn is_stale(&self, instance: &Instance) -> bool {
-        instance.auto_remove && !self.is_running(instance)
+        instance.auto_remove && !self.get_vm(instance).is_running()
     }
 }

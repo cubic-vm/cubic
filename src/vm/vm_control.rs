@@ -1,4 +1,3 @@
-use crate::error::Result;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -22,10 +21,4 @@ impl VmState {
             VmState::Unknown => "unknown",
         }
     }
-}
-
-pub trait VmControl {
-    fn stop(&mut self) -> Result<()>;
-    fn quit(&mut self) -> Result<()>;
-    fn get_state(&mut self) -> Result<VmState>;
 }

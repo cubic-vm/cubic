@@ -60,7 +60,7 @@ impl Command for ConsoleCommand {
                 if let Ok(socket) = system.connect_socket(&socket_path, None) {
                     return Ok(socket);
                 }
-                let running = context.is_running(&instance);
+                let running = context.get_vm(&instance).is_running();
                 if was_running && !running {
                     return Err(Error::InstanceNotRunning(instance.name.clone()));
                 }

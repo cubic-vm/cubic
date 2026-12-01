@@ -38,7 +38,7 @@ impl Command for CloneCommand {
         let source = &LoadInstanceAction::new().run(context, self.name.as_str())?;
 
         // Verify that the source instance is stopped
-        if context.is_running(source) {
+        if context.get_vm(source).is_running() {
             return Err(Error::InstanceNotStopped(source.name.to_string()));
         }
 

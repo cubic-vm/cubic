@@ -58,7 +58,7 @@ impl Command for StartCommand {
         for name in &self.instances.value {
             let _lock = ResourceLock::acquire_instances(context, &[name.as_str()])?;
             let instance = &mut LoadInstanceAction::new().run(context, name.as_str())?;
-            if !context.is_running(instance) {
+            if !context.get_vm(instance).is_running() {
                 if port_checker
                     .is_open(context.get_system(), instance.ssh_port)
                     .await
@@ -84,7 +84,7 @@ impl Command for StartCommand {
                 let launched = loop {
                     tokio::select! {
                         success = supervisor.wait() => break success,
-                        _ = tick.tick() => if context.is_running(instance) {
+                        _ = tick.tick() => if context.get_vm(instance).is_running() {
                             break true;
                         },
                     }
@@ -102,10 +102,10 @@ impl Command for StartCommand {
             let text = format!("Starting {}", names.join(", "));
             let _spinner = Spinner::new(Arc::clone(console), text);
             for instance in &instances {
-                let mut state = context.get_state(instance);
+                let mut state = context.get_vm(instance).get_state();
                 while matches!(state, VmState::Starting) {
                     tokio::time::sleep(Duration::from_secs(1)).await;
-                    state = context.get_state(instance);
+                    state = context.get_vm(instance).get_state();
                 }
                 if matches!(state, VmState::Stopping | VmState::Stopped) {
                     return Err(Error::StartFailed(instance.name.clone()));
