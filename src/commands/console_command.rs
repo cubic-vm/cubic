@@ -3,10 +3,10 @@ use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::util;
 use clap::Parser;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::time::Duration;
 use tokio_util::codec::FramedRead;
-use tokio_util::io::{StreamReader, SyncIoBridge};
+use tokio_util::io::StreamReader;
 
 const CONSOLE_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -69,31 +69,18 @@ impl Command for ConsoleCommand {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
         };
-        let mut socket = tokio::time::timeout(CONSOLE_TIMEOUT, wait)
+        let socket = tokio::time::timeout(CONSOLE_TIMEOUT, wait)
             .await
             .map_err(|_| Error::ConsoleTimeout(instance.name.clone()))??;
-
-        let mut reader = socket.try_clone()?;
+        let (mut reader, mut writer) = tokio::io::split(socket);
 
         console.set_raw_mode(true);
-        // The socket read blocks, so it runs on its own thread
-        let output = tokio::task::spawn_blocking(move || {
-            let mut stdout = std::io::stdout();
-            let mut buffer = [0; 4096];
-            while let Ok(count @ 1..) = reader.read(&mut buffer) {
-                if stdout.write_all(&buffer[..count]).is_err() || stdout.flush().is_err() {
-                    break;
-                }
-            }
-        });
         let decoder = util::ShortcutDecoder::new();
-        let stdin = StreamReader::new(FramedRead::new(tokio::io::stdin(), decoder));
-        let input = tokio::task::spawn_blocking(move || {
-            std::io::copy(&mut SyncIoBridge::new(stdin), &mut socket)
-        });
+        let mut stdin = StreamReader::new(FramedRead::new(tokio::io::stdin(), decoder));
+        let mut stdout = tokio::io::stdout();
         tokio::select!(
-            _ = input => {},
-            _ = output => {},
+            _ = tokio::io::copy(&mut stdin, &mut writer) => {},
+            _ = tokio::io::copy(&mut reader, &mut stdout) => {},
         );
 
         let mut stdout = std::io::stdout();

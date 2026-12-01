@@ -10,11 +10,12 @@ use crate::vm::{VmControl, VmState};
 use serde_json::Value;
 use std::cell::Cell;
 use std::convert::Infallible;
-use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 const ACCEPT_INTERVAL: Duration = Duration::from_millis(50);
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
 const SERVER_ERROR: i64 = -32000;
 
 pub struct VmServer<'a> {
@@ -63,7 +64,8 @@ impl<'a> VmServer<'a> {
     async fn handle_client(&self, socket: Box<dyn Socket>, monitor: &mut QemuMonitorClient) {
         let mut client = BufReader::new(socket);
         let mut line = String::new();
-        if !matches!(client.read_line(&mut line), Ok(count) if count > 0) {
+        let read = tokio::time::timeout(CLIENT_TIMEOUT, client.read_line(&mut line)).await;
+        if !matches!(read, Ok(Ok(1..))) {
             return;
         }
         let response = match serde_json::from_str(&line) {
@@ -73,7 +75,7 @@ impl<'a> VmServer<'a> {
         };
         if let Ok(mut reply) = serde_json::to_string(&response) {
             reply.push('\n');
-            client.get_mut().write_all(reply.as_bytes()).ok();
+            client.get_mut().write_all(reply.as_bytes()).await.ok();
         }
     }
 
@@ -251,5 +253,17 @@ mod tests {
         server.set_running();
         let reply = ask(&server, &mut monitor, &get_state).await;
         assert!(reply.contains(r#""result":"stopping""#));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn test_silent_client_is_dropped_after_the_timeout() {
+        let context = ContextBuilder::new(SystemMock::new()).build();
+        let server = VmServer::bind(&context, &build_instance()).unwrap();
+        let (_, mut monitor) = build_running_monitor();
+
+        let ask = ask(&server, &mut monitor, "");
+        let reply = tokio::time::timeout(CLIENT_TIMEOUT * 2, ask).await;
+
+        assert_eq!(reply.unwrap(), "");
     }
 }

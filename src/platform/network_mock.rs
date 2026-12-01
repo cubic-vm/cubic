@@ -2,8 +2,11 @@ use crate::error::{Error, Result};
 use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener, Network, Socket, SystemMock};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 // Where a bind starts looking. A bind skips every port the host already knows
 // about, so seeding one is always safe, but a test that names a port without
@@ -82,9 +85,6 @@ impl NetworkMock {
     }
 }
 
-// A connection to a seeded socket. Reading past the replies reports a
-// timeout rather than end of file, because a real socket held open by a peer
-// that has stopped talking blocks until its read timeout expires.
 #[derive(Clone)]
 struct SocketMock {
     replies: Cursor<Vec<u8>>,
@@ -120,9 +120,34 @@ impl Write for SocketMock {
     }
 }
 
-impl Socket for SocketMock {
-    fn try_clone(&self) -> Result<Box<dyn Socket>> {
-        Ok(Box::new(self.clone()))
+impl AsyncRead for SocketMock {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        if self.replies.position() as usize >= self.replies.get_ref().len() {
+            return Poll::Pending;
+        }
+        Pin::new(&mut self.replies).poll_read(context, buf)
+    }
+}
+
+impl AsyncWrite for SocketMock {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Poll::Ready(Write::write(&mut *self, buf))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
     }
 }
 
