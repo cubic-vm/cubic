@@ -57,7 +57,7 @@ Only ``cubic run``
 ------------------
 
 ``--rm`` belongs to ``cubic run``, which owns the shell session from start to
-finish. ``cubic create``, ``cubic start`` and ``cubic ssh`` have no ``--rm``,
+finish. ``cubic create``, ``cubic start`` and ``cubic sh`` have no ``--rm``,
 because they do not know when you are done with the VM instance. Delete a VM
 instance you started that way with ``cubic delete``.
 

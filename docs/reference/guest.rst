@@ -78,7 +78,7 @@ System Settings
        when the host does not report one.
    * - ``/etc/ssh/sshd_config.d/10-cubic.conf``
      - Written with ``AcceptEnv *``, so the guest accepts every variable that
-       ``cubic ssh --env`` and ``cubic exec --env`` send. See
+       ``cubic sh --env`` and ``cubic exec --env`` send. See
        :ref:`forward env vars`.
 
 What Cubic Does Not Configure
@@ -87,7 +87,7 @@ What Cubic Does Not Configure
 * No packages are installed and no repository is added. The guest is the
   official image with the account above.
 * No other user is created and the root account stays as the image left it.
-* Nothing is mounted from the host. Use ``cubic scp`` to move files, see
+* Nothing is mounted from the host. Use ``cubic cp`` to move files, see
   :ref:`copy files`.
 * No network configuration is applied inside the guest. The image brings up the
   virtio network device with DHCP on its own.

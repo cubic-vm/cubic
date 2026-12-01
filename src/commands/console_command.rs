@@ -16,7 +16,7 @@ const CONSOLE_TIMEOUT: Duration = Duration::from_secs(60);
 ///
 ///   Connect to the console of 'my-instance'
 ///   $ cubic console my-instance
-///   Login requires a password. Set one with 'sudo passwd' over cubic ssh.
+///   Login requires a password. Set one with 'sudo passwd' over cubic sh.
 ///   Press Enter, ~, . to exit the console.
 ///
 ///   [...]
@@ -46,7 +46,7 @@ impl Command for ConsoleCommand {
         let instance = LoadInstanceAction::new().run(context, self.instance.value.as_str())?;
 
         console.info(&format!(
-            "Login requires a password. Set one with '{} passwd' over cubic ssh.",
+            "Login requires a password. Set one with '{} passwd' over cubic sh.",
             instance.get_privilege_tool()
         ));
         console.info("Press Enter, ~, . to exit the console.");

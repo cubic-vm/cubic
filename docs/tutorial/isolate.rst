@@ -34,7 +34,7 @@ Try to Reach the Network
 
 .. code-block::
 
-    $ cubic ssh sandbox
+    $ cubic sh sandbox
     alice@sandbox:~$ curl -4 -sSI -m 8 https://ubuntu.com | head -1
     curl: (6) Could not resolve host: ubuntu.com
     alice@sandbox:~$ exit
@@ -42,7 +42,7 @@ Try to Reach the Network
 
 The guest cannot even resolve a name. Nothing leaves the VM instance, which is
 what you want while you try out software you do not trust. Your own connection
-still works, because ``cubic ssh`` reaches the guest on the loopback address of
+still works, because ``cubic sh`` reaches the guest on the loopback address of
 your host rather than over the network of the guest.
 
 Give the VM Instance Access
@@ -67,7 +67,7 @@ Try Again
 
 .. code-block::
 
-    $ cubic ssh sandbox
+    $ cubic sh sandbox
     alice@sandbox:~$ curl -4 -sSI -m 8 https://ubuntu.com | head -1
     HTTP/2 200
     alice@sandbox:~$ exit

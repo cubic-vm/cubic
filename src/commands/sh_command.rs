@@ -12,12 +12,12 @@ use std::sync::Arc;
 /// Examples:
 ///
 ///   Connect to VM instance 'my-instance':
-///   $ cubic ssh my-instance
+///   $ cubic sh my-instance
 ///   [...]
 ///
 #[derive(Parser)]
-#[clap(alias = "sh", verbatim_doc_comment)]
-pub struct SshCommand {
+#[clap(alias = "ssh", verbatim_doc_comment)]
+pub struct ShCommand {
     /// Target instance (format: [username@]instance, e.g. 'myinstance' or 'cubic@myinstance')
     pub target: Target,
     #[clap(flatten)]
@@ -26,7 +26,7 @@ pub struct SshCommand {
     pub env_args: commands::EnvArgs,
 }
 
-impl Command for SshCommand {
+impl Command for ShCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
         let console = context.get_console();
         let env = context.get_env();

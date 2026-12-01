@@ -7,7 +7,7 @@ use clap::{self, ArgAction, Parser};
 
 /// Create and start a VM instance
 ///
-/// This command is a shortcut for the three subcommands `create`, `start` and `ssh`.
+/// This command is a shortcut for the three subcommands `create`, `start` and `sh`.
 ///
 /// Cubic generates a name like grumpy-dragon when the name is left out.
 /// The default image is the newest Ubuntu LTS release.
@@ -79,7 +79,7 @@ impl Command for RunCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
         let name = self.create_cmd.create(context, self.rm).await?;
 
-        let ssh = commands::SshCommand {
+        let sh = commands::ShCommand {
             target: Target::from_instance_name(name.clone()),
             accel: self.accel,
             env_args: self.env_args.clone(),
@@ -87,7 +87,7 @@ impl Command for RunCommand {
         // Ctrl+C ends the session like an exit. The dropped shell cannot
         // reset the terminal, so reset it here.
         let result = tokio::select! {
-            result = ssh.run(context) => result,
+            result = sh.run(context) => result,
             _ = tokio::signal::ctrl_c() => {
                 context.get_console().set_raw_mode(false);
                 Ok(130)

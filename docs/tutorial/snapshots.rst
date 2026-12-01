@@ -57,7 +57,7 @@ Write a file inside the guest so there is something to lose:
 
 .. code-block::
 
-    $ cubic ssh demo
+    $ cubic sh demo
     alice@demo:~$ echo 'my work' > notes.txt
     alice@demo:~$ ls
     notes.txt
@@ -79,7 +79,7 @@ Look Again
 
 .. code-block::
 
-    $ cubic ssh demo
+    $ cubic sh demo
     alice@demo:~$ ls
     alice@demo:~$ exit
     logout

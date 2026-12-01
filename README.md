@@ -52,9 +52,9 @@ These are the most common commands, shown for a VM instance named `demo`.
 | `cubic run --rm -i ubuntu` | Run a VM instance that is deleted on exit |
 | `cubic images` | List the available images |
 | `cubic instances` | List your VM instances |
-| `cubic ssh demo` | Open a shell in a VM instance |
+| `cubic sh demo` | Open a shell in a VM instance |
 | `cubic exec demo -- uname -a` | Run one command in a VM instance |
-| `cubic scp notes.txt demo:~/` | Copy files between host and VM instance |
+| `cubic cp notes.txt demo:~/` | Copy files between host and VM instance |
 | `cubic modify demo -c 4 -m 8G` | Change the vCPUs and memory of a VM instance |
 | `cubic snapshot demo/clean` | Save the disk of a VM instance |
 | `cubic restore demo/clean` | Roll a VM instance back to a snapshot |
