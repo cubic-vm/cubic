@@ -83,6 +83,9 @@ pub enum Error {
     #[error("Instance '{0}' is not running")]
     InstanceNotRunning(String),
 
+    #[error("VM instance '{0}' needs a restart for this feature. Run 'cubic restart {0}'.")]
+    InstanceNeedsRestart(String),
+
     #[error("The instance supervisor rejected the request: {0}")]
     VmRequestFailed(String),
 

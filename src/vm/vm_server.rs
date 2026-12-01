@@ -3,10 +3,10 @@ use crate::error::{Error, Result};
 use crate::models::Instance;
 use crate::platform::{Listener, Socket};
 use crate::qemu::QemuMonitorClient;
+use crate::vm::VmState;
 use crate::vm::vm_message::{
     API_VERSION, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, VmMessage, VmMethod,
 };
-use crate::vm::{VmControl, VmState};
 use serde_json::Value;
 use std::cell::Cell;
 use std::convert::Infallible;
@@ -161,7 +161,7 @@ mod tests {
         let _server = VmServer::bind(&context, &build_instance()).unwrap();
 
         assert!(!system.exists_path(&path));
-        assert!(VmClient::connect(system.as_ref(), &env, &build_instance()).is_ok());
+        assert!(VmClient::new(system, &env, &build_instance()).is_running());
     }
 
     async fn ask(server: &VmServer<'_>, monitor: &mut QemuMonitorClient, line: &str) -> String {

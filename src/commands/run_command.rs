@@ -1,4 +1,4 @@
-use crate::actions::{DeleteInstanceAction, LoadInstanceAction, StopInstanceAction};
+use crate::actions::{DeleteInstanceAction, LoadInstanceAction};
 use crate::commands::{self, Command};
 use crate::error::Result;
 use crate::models::{InstanceName, Target};
@@ -69,7 +69,7 @@ impl RunCommand {
             return;
         };
         if let Ok(instance) = LoadInstanceAction::new().run(context, name.as_str()) {
-            StopInstanceAction::new(&instance).run(context, true).ok();
+            context.get_vm(&instance).quit().ok();
             DeleteInstanceAction::new().run(context, &instance).ok();
         }
     }

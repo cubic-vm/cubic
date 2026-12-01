@@ -54,7 +54,7 @@ impl Command for ListInstanceCommand {
                 ),
                 None => String::new(),
             };
-            let state = context.get_state(&instance).get_name();
+            let state = context.get_vm(&instance).get_state().get_name();
             row.add(&instance.name, Alignment::Left)
                 .add(instance.os.as_deref().unwrap_or_default(), Alignment::Left)
                 .add(&instance.arch.to_string(), Alignment::Left)

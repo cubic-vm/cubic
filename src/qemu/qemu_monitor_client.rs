@@ -2,7 +2,6 @@ use crate::error::{Error, Result};
 use crate::models::{Environment, Instance, PortForward};
 use crate::platform::{Socket, System};
 use crate::qemu::{NETDEV_ID, QmpMessage};
-use crate::vm::{VmControl, VmState};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -143,22 +142,16 @@ impl QemuMonitorClient {
     fn execute(&mut self, cmd: &str) -> Result<()> {
         self.execute_with_args(cmd, Value::Null).map(|_| ())
     }
-}
 
-impl VmControl for QemuMonitorClient {
-    fn stop(&mut self) -> Result<()> {
+    pub fn stop(&mut self) -> Result<()> {
         self.execute("system_powerdown")
     }
 
-    fn quit(&mut self) -> Result<()> {
+    pub fn quit(&mut self) -> Result<()> {
         match self.execute("quit") {
             Err(Error::InstanceNotRunning(_)) => Ok(()),
             result => result,
         }
-    }
-
-    fn get_state(&mut self) -> Result<VmState> {
-        Ok(VmState::Running)
     }
 }
 

@@ -36,7 +36,7 @@ impl Command for SnapshotCommand {
         let _lock = ResourceLock::acquire_instances(context, &[instance_name.as_str()])?;
         let instance = LoadInstanceAction::new().run(context, instance_name.as_str())?;
 
-        if context.is_running(&instance) {
+        if context.get_vm(&instance).is_running() {
             return Err(Error::InstanceNotStopped(instance_name.to_string()));
         }
 

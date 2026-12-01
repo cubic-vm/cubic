@@ -1,4 +1,4 @@
-use crate::actions::{ListInstancesAction, LoadInstanceAction, StopInstanceAction};
+use crate::actions::{ListInstancesAction, LoadInstanceAction};
 use crate::commands::{self, Command};
 use crate::error::Result;
 use crate::models::Instance;
@@ -42,7 +42,7 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(60);
 
 impl StopCommand {
     async fn wait_until_stopped(context: &commands::Context, stopping: &[Instance]) {
-        while stopping.iter().any(|i| context.is_running(i)) {
+        while stopping.iter().any(|i| context.get_vm(i).is_running()) {
             tokio::time::sleep(Duration::from_secs(1)).await
         }
     }
@@ -57,7 +57,8 @@ impl StopCommand {
         if tokio::time::timeout(timeout, wait).await.is_err() {
             // The guest ignored the shutdown request, so ask QEMU to quit
             for instance in stopping {
-                if let Some(mut vm) = context.get_vm(instance) {
+                let mut vm = context.get_vm(instance);
+                if vm.is_running() {
                     vm.quit()?;
                     context.get_console().warn(&format!(
                         "{} did not shut down in {}s and was forced to quit",
@@ -89,7 +90,7 @@ impl Command for StopCommand {
         let mut stopping = Vec::new();
         for name in &stop_instances {
             let instance = LoadInstanceAction::new().run(context, name.as_str())?;
-            if context.is_running(&instance) {
+            if context.get_vm(&instance).is_running() {
                 stopping.push(instance);
             }
         }
@@ -104,7 +105,12 @@ impl Command for StopCommand {
 
         // Stop instances
         for instance in &stopping {
-            StopInstanceAction::new(instance).run(context, self.kill)?;
+            let mut vm = context.get_vm(instance);
+            if self.kill {
+                vm.quit()?;
+            } else {
+                vm.stop()?;
+            }
         }
 
         if self.wait {
