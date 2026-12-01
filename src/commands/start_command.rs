@@ -102,11 +102,13 @@ impl Command for StartCommand {
             let text = format!("Starting {}", names.join(", "));
             let _spinner = Spinner::new(Arc::clone(console), text);
             for instance in &instances {
-                let mut state = context.get_vm(instance).get_state();
-                while matches!(state, VmState::Starting) {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                    state = context.get_vm(instance).get_state();
-                }
+                let vm = context.get_vm(instance);
+                let state = loop {
+                    match vm.get_state().await {
+                        VmState::Starting => tokio::time::sleep(Duration::from_secs(1)).await,
+                        state => break state,
+                    }
+                };
                 if matches!(state, VmState::Stopping | VmState::Stopped) {
                     return Err(Error::StartFailed(instance.name.clone()));
                 }

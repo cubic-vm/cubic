@@ -64,12 +64,12 @@ pub struct RunCommand {
 
 impl RunCommand {
     // Best effort, a failure here must not mask the session result.
-    fn cleanup(&self, context: &commands::Context, name: &InstanceName) {
+    async fn cleanup(&self, context: &commands::Context, name: &InstanceName) {
         let Ok(Some(_lock)) = ResourceLock::try_acquire_instance(context, name.as_str()) else {
             return;
         };
         if let Ok(instance) = LoadInstanceAction::new().run(context, name.as_str()) {
-            context.get_vm(&instance).quit().ok();
+            context.get_vm(&instance).quit().await.ok();
             DeleteInstanceAction::new().run(context, &instance).ok();
         }
     }
@@ -95,7 +95,7 @@ impl Command for RunCommand {
         };
 
         if self.rm {
-            self.cleanup(context, &name);
+            self.cleanup(context, &name).await;
         }
         result
     }
@@ -110,8 +110,8 @@ mod tests {
     use std::str::FromStr;
     use std::sync::Arc;
 
-    #[test]
-    fn test_rm_stops_and_deletes_the_instance() {
+    #[tokio::test]
+    async fn test_rm_stops_and_deletes_the_instance() {
         let builder = ContextBuilder::new(SystemMock::new());
         builder.add_instances(vec![Instance {
             name: "web".to_string(),
@@ -123,7 +123,8 @@ mod tests {
 
         RunCommand::try_parse_from(["run", "--rm", "web", "-i", "debian:trixie"])
             .unwrap()
-            .cleanup(&context, &InstanceName::from_str("web").unwrap());
+            .cleanup(&context, &InstanceName::from_str("web").unwrap())
+            .await;
 
         let api = system.get_socket_output(Environment::default().get_api_socket("web"));
         assert!(api.contains(r#""method":"quit""#));
