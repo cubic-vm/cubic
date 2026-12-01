@@ -13,6 +13,7 @@ mod socket;
 mod stream;
 mod system;
 mod terminal;
+mod unix_socket;
 
 #[cfg(test)]
 mod file_system_mock;

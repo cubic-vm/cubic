@@ -44,6 +44,9 @@ tokio = { version = "1", default-features = false, features = [
 tokio-util = { version = "0.7", default-features = false, features = ["codec", "io", "io-util"] }
 toml = "1"
 
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["test-util"] }
+
 [profile.release]
 opt-level = 'z'
 lto = true

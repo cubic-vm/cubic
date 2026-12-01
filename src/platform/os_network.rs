@@ -1,4 +1,5 @@
 use crate::error::{Error, Result};
+use crate::platform::unix_socket::UnixStream;
 use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener, Network, OsSystem, Socket};
 use socket2::{Domain, SockAddr, Type};
 use std::net::TcpListener;
@@ -22,7 +23,7 @@ impl Network for OsSystem {
         socket.connect(&SockAddr::unix(path)?)?;
         socket.set_read_timeout(timeout)?;
         socket.set_write_timeout(timeout)?;
-        Ok(Box::new(socket))
+        Ok(Box::new(UnixStream::new(socket)))
     }
 
     // The listener is dropped right away, so the port is only reserved for as
@@ -49,12 +50,6 @@ impl Listener for socket2::Socket {
         let (socket, _) = socket2::Socket::accept(self)?;
         // macOS and Windows pass the non-blocking mode on to accepted sockets
         socket.set_nonblocking(false)?;
-        Ok(Box::new(socket))
-    }
-}
-
-impl Socket for socket2::Socket {
-    fn try_clone(&self) -> Result<Box<dyn Socket>> {
-        Ok(Box::new(socket2::Socket::try_clone(self)?))
+        Ok(Box::new(UnixStream::new(socket)))
     }
 }
