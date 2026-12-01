@@ -1,12 +1,13 @@
 use crate::error::{Error, Result};
 use crate::models::{Environment, Instance, PortForward};
-use crate::platform::{Socket, System};
+use crate::platform::{AsyncSocket, System};
 use crate::qemu::{NETDEV_ID, QmpMessage};
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 // Leaves room for a running check queued ahead on the single client slot
 const QMP_TIMEOUT: Duration = Duration::from_secs(1);
@@ -16,7 +17,7 @@ pub struct QemuMonitorClient {
     socket: PathBuf,
     name: String,
     counter: u64,
-    stream: Option<BufReader<Box<dyn Socket>>>,
+    stream: Option<BufReader<Box<dyn AsyncSocket>>>,
 }
 
 impl QemuMonitorClient {
@@ -32,11 +33,12 @@ impl QemuMonitorClient {
 
     // A plain connect without the handshake keeps the QMP client slot free
     pub fn is_running(&self) -> bool {
-        self.system.connect_socket(&self.socket, None).is_ok()
+        self.system.connect_socket(&self.socket).is_ok()
     }
 
-    pub fn add_hostfwd(&mut self, fwd: &PortForward) -> Result<()> {
-        let output = self.run_hmp_command(&format!("hostfwd_add {NETDEV_ID} {}", fwd.to_qemu()))?;
+    pub async fn add_hostfwd(&mut self, fwd: &PortForward) -> Result<()> {
+        let command = format!("hostfwd_add {NETDEV_ID} {}", fwd.to_qemu());
+        let output = self.run_hmp_command(&command).await?;
         if output.is_empty() {
             Ok(())
         } else {
@@ -44,14 +46,15 @@ impl QemuMonitorClient {
         }
     }
 
-    pub fn remove_hostfwd(&mut self, fwd: &PortForward) -> Result<()> {
+    pub async fn remove_hostfwd(&mut self, fwd: &PortForward) -> Result<()> {
         let rule = format!(
             "{}:{}:{}",
             fwd.get_protocol(),
             fwd.get_host_ip(),
             fwd.get_host_port(),
         );
-        let output = self.run_hmp_command(&format!("hostfwd_remove {NETDEV_ID} {rule}"))?;
+        let command = format!("hostfwd_remove {NETDEV_ID} {rule}");
+        let output = self.run_hmp_command(&command).await?;
         if output.contains("not found") {
             Err(Error::HostfwdCommandFailed(output))
         } else {
@@ -59,35 +62,50 @@ impl QemuMonitorClient {
         }
     }
 
-    // Connects on first use, so a client exists while the instance is down
-    fn get_stream(&mut self) -> Result<&mut BufReader<Box<dyn Socket>>> {
-        if self.stream.is_none() {
-            // A failed connect means the instance is down
-            let socket = self
-                .system
-                .connect_socket(&self.socket, Some(QMP_TIMEOUT))
-                .map_err(|_| Error::InstanceNotRunning(self.name.clone()))?;
-            self.stream = Some(BufReader::new(socket));
-            self.init()?;
-        }
-        Ok(self.stream.as_mut().unwrap())
+    pub async fn stop(&mut self) -> Result<()> {
+        self.execute("system_powerdown").await
     }
 
+    pub async fn quit(&mut self) -> Result<()> {
+        match self.execute("quit").await {
+            Err(Error::InstanceNotRunning(_)) => Ok(()),
+            result => result,
+        }
+    }
+
+    // Connects on first use, so a client exists while the instance is down.
     // Drops the greeting, then negotiates capabilities, which QMP demands
     // before it accepts anything else.
-    fn init(&mut self) -> Result<()> {
-        self.recv()?;
-        self.execute("qmp_capabilities")
+    async fn connect(&mut self) -> Result<()> {
+        if self.stream.is_some() {
+            return Ok(());
+        }
+        // A failed connect means the instance is down
+        let socket = self
+            .system
+            .connect_socket(&self.socket)
+            .map_err(|_| Error::InstanceNotRunning(self.name.clone()))?;
+        self.stream = Some(BufReader::new(socket));
+        self.recv().await?;
+        self.run_command("qmp_capabilities", Value::Null).await?;
+        Ok(())
+    }
+
+    fn get_stream(&mut self) -> Result<&mut BufReader<Box<dyn AsyncSocket>>> {
+        let name = &self.name;
+        self.stream
+            .as_mut()
+            .ok_or_else(|| Error::InstanceNotRunning(name.clone()))
     }
 
     // Runs an HMP command line through the QMP passthrough verb, for commands
     // with no native QMP equivalent. Returns the raw text QEMU printed, since
     // what counts as success differs per command.
-    fn run_hmp_command(&mut self, command_line: &str) -> Result<String> {
-        let response = self.execute_with_args(
-            "human-monitor-command",
-            json!({ "command-line": command_line }),
-        )?;
+    async fn run_hmp_command(&mut self, command_line: &str) -> Result<String> {
+        let arguments = json!({ "command-line": command_line });
+        let response = self
+            .execute_with_args("human-monitor-command", arguments)
+            .await?;
         match response {
             QmpMessage::Success { ret, .. } => {
                 Ok(ret.as_str().unwrap_or_default().trim().to_string())
@@ -97,37 +115,45 @@ impl QemuMonitorClient {
         }
     }
 
-    fn send(&mut self, message: &QmpMessage) -> Result<()> {
-        let request = serde_json::to_string(message).map_err(Error::from)?;
+    async fn send(&mut self, message: &QmpMessage) -> Result<()> {
+        let request = serde_json::to_string(message)?;
         let stream = self.get_stream()?.get_mut();
-        stream.write_all(request.as_bytes()).map_err(Error::from)?;
-        stream.flush().map_err(Error::from)
+        tokio::time::timeout(QMP_TIMEOUT, stream.write_all(request.as_bytes()))
+            .await
+            .map_err(|_| Error::Io(ErrorKind::TimedOut.into()))??;
+        Ok(())
     }
 
-    fn recv(&mut self) -> Result<QmpMessage> {
+    async fn recv(&mut self) -> Result<QmpMessage> {
         let mut response = String::new();
         let stream = self.get_stream()?;
-        stream.read_line(&mut response).map_err(Error::from)?;
-
-        serde_json::from_str(&response).map_err(Error::from)
+        tokio::time::timeout(QMP_TIMEOUT, stream.read_line(&mut response))
+            .await
+            .map_err(|_| Error::Io(ErrorKind::TimedOut.into()))??;
+        Ok(serde_json::from_str(&response)?)
     }
 
-    fn execute_with_args(&mut self, cmd: &str, arguments: Value) -> Result<QmpMessage> {
-        // Connects first, so the handshake takes its id ahead of this request
-        self.get_stream()?;
+    // Connects first, so the handshake takes its id ahead of this request
+    async fn execute_with_args(&mut self, cmd: &str, arguments: Value) -> Result<QmpMessage> {
+        self.connect().await?;
+        self.run_command(cmd, arguments).await
+    }
+
+    async fn run_command(&mut self, cmd: &str, arguments: Value) -> Result<QmpMessage> {
         let request_id = Some(self.counter.to_string());
         self.counter += 1;
 
-        self.send(&QmpMessage::Command {
+        let command = QmpMessage::Command {
             id: request_id.clone(),
             execute: cmd.to_string(),
             arguments,
-        })?;
+        };
+        self.send(&command).await?;
 
         // Events and replies to earlier requests can arrive first, so skip
         // everything until this request's own id comes back.
         loop {
-            let response = self.recv()?;
+            let response = self.recv().await?;
             match &response {
                 QmpMessage::Success { id, .. } | QmpMessage::Error { id, .. }
                     if *id == request_id =>
@@ -139,19 +165,8 @@ impl QemuMonitorClient {
         }
     }
 
-    fn execute(&mut self, cmd: &str) -> Result<()> {
-        self.execute_with_args(cmd, Value::Null).map(|_| ())
-    }
-
-    pub fn stop(&mut self) -> Result<()> {
-        self.execute("system_powerdown")
-    }
-
-    pub fn quit(&mut self) -> Result<()> {
-        match self.execute("quit") {
-            Err(Error::InstanceNotRunning(_)) => Ok(()),
-            result => result,
-        }
+    async fn execute(&mut self, cmd: &str) -> Result<()> {
+        self.execute_with_args(cmd, Value::Null).await.map(|_| ())
     }
 }
 
@@ -198,21 +213,22 @@ mod tests {
         assert!(running.is_running());
     }
 
-    #[test]
-    fn test_quit_is_ok_when_not_running() {
+    #[tokio::test]
+    async fn test_quit_is_ok_when_not_running() {
         let system = Arc::new(SystemMock::new());
         let mut client = QemuMonitorClient::new(system, &build_env(), &build_instance());
 
-        assert!(client.quit().is_ok());
+        assert!(client.quit().await.is_ok());
     }
 
-    #[test]
-    fn test_quit_sends_quit_over_the_monitor() {
+    #[tokio::test]
+    async fn test_quit_sends_quit_over_the_monitor() {
         let env = build_env();
         let system = build_system(&env, "{\"return\": {}, \"id\": \"1\"}\n");
 
         QemuMonitorClient::new(system.clone(), &env, &build_instance())
             .quit()
+            .await
             .unwrap();
 
         assert!(
@@ -222,8 +238,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_stop_negotiates_capabilities_and_skips_an_event_before_the_reply() {
+    #[tokio::test]
+    async fn test_stop_negotiates_capabilities_and_skips_an_event_before_the_reply() {
         let env = build_env();
         let system = build_system(
             &env,
@@ -234,6 +250,7 @@ mod tests {
 
         QemuMonitorClient::new(system.clone(), &env, &build_instance())
             .stop()
+            .await
             .unwrap();
 
         assert_eq!(
@@ -242,8 +259,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_add_hostfwd_reports_the_text_qemu_prints() {
+    #[tokio::test]
+    async fn test_add_hostfwd_reports_the_text_qemu_prints() {
         let env = build_env();
         let system = build_system(
             &env,
@@ -253,7 +270,7 @@ mod tests {
         let mut client = QemuMonitorClient::new(system, &env, &build_instance());
 
         assert!(matches!(
-            client.add_hostfwd(&"127.0.0.1:4000:40/tcp".parse().unwrap()),
+            client.add_hostfwd(&"127.0.0.1:4000:40/tcp".parse().unwrap()).await,
             Err(Error::HostfwdCommandFailed(output)) if output == "Could not set up host forwarding rule"
         ));
     }

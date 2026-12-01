@@ -79,10 +79,10 @@ impl Command for ModifyCommand {
 
         if is_running && hostfwd_changed {
             for fwd in &self.rm_port {
-                monitor.remove_hostfwd(fwd)?;
+                monitor.remove_hostfwd(fwd).await?;
             }
             for fwd in &self.port {
-                monitor.add_hostfwd(fwd)?;
+                monitor.add_hostfwd(fwd).await?;
             }
         }
 

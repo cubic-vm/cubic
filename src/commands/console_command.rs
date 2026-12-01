@@ -57,7 +57,7 @@ impl Command for ConsoleCommand {
         let wait = async {
             let mut was_running = false;
             loop {
-                if let Ok(socket) = system.connect_socket(&socket_path, None) {
+                if let Ok(socket) = system.connect_socket(&socket_path) {
                     return Ok(socket);
                 }
                 let running = context.get_vm(&instance).is_running();

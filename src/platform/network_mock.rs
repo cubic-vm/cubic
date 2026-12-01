@@ -1,11 +1,10 @@
 use crate::error::{Error, Result};
-use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener, Network, Socket, SystemMock};
-use std::io::{Cursor, Read, Write};
+use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener, Network, SystemMock};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
-use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 // Where a bind starts looking. A bind skips every port the host already knows
@@ -100,26 +99,6 @@ impl SocketMock {
     }
 }
 
-impl Read for SocketMock {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        match self.replies.read(buf)? {
-            0 if !buf.is_empty() => Err(std::io::ErrorKind::TimedOut.into()),
-            count => Ok(count),
-        }
-    }
-}
-
-impl Write for SocketMock {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.written.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 impl AsyncRead for SocketMock {
     fn poll_read(
         mut self: Pin<&mut Self>,
@@ -135,11 +114,12 @@ impl AsyncRead for SocketMock {
 
 impl AsyncWrite for SocketMock {
     fn poll_write(
-        mut self: Pin<&mut Self>,
+        self: Pin<&mut Self>,
         _: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<std::io::Result<usize>> {
-        Poll::Ready(Write::write(&mut *self, buf))
+        self.written.lock().unwrap().extend_from_slice(buf);
+        Poll::Ready(Ok(buf.len()))
     }
 
     fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
@@ -154,7 +134,7 @@ impl AsyncWrite for SocketMock {
 struct ListenerMock;
 
 impl Listener for ListenerMock {
-    fn accept(&self) -> Result<Box<dyn Socket>> {
+    fn accept(&self) -> Result<Box<dyn AsyncSocket>> {
         Err(std::io::Error::from(std::io::ErrorKind::WouldBlock).into())
     }
 }
@@ -213,12 +193,12 @@ impl Network for SystemMock {
         Box::pin(std::future::ready(socket))
     }
 
-    fn connect_socket(&self, path: &Path, _timeout: Option<Duration>) -> Result<Box<dyn Socket>> {
+    fn connect_socket(&self, path: &Path) -> Result<Box<dyn AsyncSocket>> {
         self.network
             .lock()
             .unwrap()
             .find_socket(path)
-            .map(|socket| Box::new(socket.clone()) as Box<dyn Socket>)
+            .map(|socket| Box::new(socket.clone()) as Box<dyn AsyncSocket>)
             .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into())
     }
 
