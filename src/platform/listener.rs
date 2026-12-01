@@ -1,7 +1,5 @@
-use crate::error::Result;
-use crate::platform::AsyncSocket;
+use crate::platform::AsyncSocketFuture;
 
 pub trait Listener: Send + Sync {
-    // Returns an error when no client is waiting.
-    fn accept(&self) -> Result<Box<dyn AsyncSocket>>;
+    fn accept(&self) -> AsyncSocketFuture<'_>;
 }

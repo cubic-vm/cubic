@@ -39,6 +39,7 @@ tokio = { version = "1", default-features = false, features = [
     "process",
     "rt",
     "signal",
+    "sync",
     "time",
 ] }
 tokio-util = { version = "0.7", default-features = false, features = ["codec", "io", "io-util"] }

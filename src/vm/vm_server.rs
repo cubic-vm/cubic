@@ -14,7 +14,6 @@ use std::path::PathBuf;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-const ACCEPT_INTERVAL: Duration = Duration::from_millis(50);
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
 const SERVER_ERROR: i64 = -32000;
 
@@ -47,18 +46,11 @@ impl<'a> VmServer<'a> {
     // A fresh monitor per use keeps the single QMP client slot free
     pub async fn run(&self) -> Infallible {
         loop {
-            match self.accept_client() {
-                Some(socket) => {
-                    let mut monitor = self.context.get_monitor(&self.instance);
-                    self.handle_client(socket, &mut monitor).await;
-                }
-                None => tokio::time::sleep(ACCEPT_INTERVAL).await,
+            if let Ok(socket) = self.listener.accept().await {
+                let mut monitor = self.context.get_monitor(&self.instance);
+                self.handle_client(socket, &mut monitor).await;
             }
         }
-    }
-
-    fn accept_client(&self) -> Option<Box<dyn AsyncSocket>> {
-        self.listener.accept().ok()
     }
 
     async fn handle_client(&self, socket: Box<dyn AsyncSocket>, monitor: &mut QemuMonitorClient) {
