@@ -1,7 +1,7 @@
 use crate::commands::Context;
 use crate::error::{Error, Result};
 use crate::models::Instance;
-use crate::platform::{Listener, Socket};
+use crate::platform::{AsyncSocket, Listener};
 use crate::qemu::QemuMonitorClient;
 use crate::vm::VmState;
 use crate::vm::vm_message::{
@@ -30,7 +30,7 @@ impl<'a> VmServer<'a> {
     pub fn bind(context: &'a Context, instance: &Instance) -> Result<Self> {
         let system = context.get_system();
         let path = context.get_env().get_api_socket(&instance.name);
-        if system.connect_socket(&path, None).is_ok() {
+        if system.connect_socket(&path).is_ok() {
             return Err(Error::InstanceNotStopped(instance.name.clone()));
         }
         system.remove_file(&path).ok();
@@ -57,11 +57,11 @@ impl<'a> VmServer<'a> {
         }
     }
 
-    fn accept_client(&self) -> Option<Box<dyn Socket>> {
+    fn accept_client(&self) -> Option<Box<dyn AsyncSocket>> {
         self.listener.accept().ok()
     }
 
-    async fn handle_client(&self, socket: Box<dyn Socket>, monitor: &mut QemuMonitorClient) {
+    async fn handle_client(&self, socket: Box<dyn AsyncSocket>, monitor: &mut QemuMonitorClient) {
         let mut client = BufReader::new(socket);
         let mut line = String::new();
         let read = tokio::time::timeout(CLIENT_TIMEOUT, client.read_line(&mut line)).await;
@@ -82,8 +82,8 @@ impl<'a> VmServer<'a> {
     async fn answer_request(&self, method: VmMethod, monitor: &mut QemuMonitorClient) -> VmMessage {
         let result = match method {
             VmMethod::GetApiVersion => Ok(API_VERSION.into()),
-            VmMethod::Stop => self.stop(monitor, false),
-            VmMethod::Quit => self.stop(monitor, true),
+            VmMethod::Stop => self.stop(monitor).await,
+            VmMethod::Quit => self.quit(monitor).await,
             VmMethod::GetState => serde_json::to_value(self.state.get()).map_err(Into::into),
             VmMethod::Unknown => {
                 return VmMessage::build_error(METHOD_NOT_FOUND, "Method not found");
@@ -95,12 +95,14 @@ impl<'a> VmServer<'a> {
         }
     }
 
-    fn stop(&self, monitor: &mut QemuMonitorClient, kill: bool) -> Result<Value> {
-        if kill {
-            monitor.quit()?;
-        } else {
-            monitor.stop()?;
-        }
+    async fn stop(&self, monitor: &mut QemuMonitorClient) -> Result<Value> {
+        monitor.stop().await?;
+        self.state.set(VmState::Stopping);
+        Ok(Value::Null)
+    }
+
+    async fn quit(&self, monitor: &mut QemuMonitorClient) -> Result<Value> {
+        monitor.quit().await?;
         self.state.set(VmState::Stopping);
         Ok(Value::Null)
     }
@@ -167,7 +169,7 @@ mod tests {
     async fn ask(server: &VmServer<'_>, monitor: &mut QemuMonitorClient, line: &str) -> String {
         let system = SystemMock::new().add_socket(CLIENT_SOCKET, line.as_bytes());
         let path = Path::new(CLIENT_SOCKET);
-        let socket = system.connect_socket(path, None).unwrap();
+        let socket = system.connect_socket(path).unwrap();
         server.handle_client(socket, monitor).await;
         system.get_socket_output(CLIENT_SOCKET)
     }

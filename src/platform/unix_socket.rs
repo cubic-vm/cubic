@@ -32,8 +32,6 @@ impl UnixStream {
     }
 
     fn start_bridge(&self) -> io::Result<DuplexStream> {
-        self.socket.set_read_timeout(None)?;
-        self.socket.set_write_timeout(None)?;
         let (outer, inner) = tokio::io::duplex(BUFFER_SIZE);
         let (inner_read, inner_write) = tokio::io::split(inner);
         let handle = Handle::current();
@@ -59,22 +57,6 @@ impl UnixStream {
             io::copy(&mut from, &mut to).ok();
             finish(to);
         });
-    }
-}
-
-impl Read for UnixStream {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.socket.read(buf)
-    }
-}
-
-impl Write for UnixStream {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.socket.write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.socket.flush()
     }
 }
 

@@ -32,7 +32,7 @@ impl VmClient {
     }
 
     pub fn is_running(&self) -> bool {
-        self.system.connect_socket(&self.socket, None).is_ok() || self.monitor.is_running()
+        self.system.connect_socket(&self.socket).is_ok() || self.monitor.is_running()
     }
 
     pub async fn get_state(&self) -> VmState {
@@ -45,7 +45,7 @@ impl VmClient {
 
     pub async fn stop(&mut self) -> Result<()> {
         match self.call(VmMethod::Stop).await {
-            Err(Error::InstanceNeedsRestart(_)) => self.monitor.stop(),
+            Err(Error::InstanceNeedsRestart(_)) => self.monitor.stop().await,
             Err(Error::InstanceNotRunning(_)) => Ok(()),
             result => result.map(|_| ()),
         }
@@ -53,14 +53,14 @@ impl VmClient {
 
     pub async fn quit(&mut self) -> Result<()> {
         match self.call(VmMethod::Quit).await {
-            Err(Error::InstanceNeedsRestart(_)) => self.monitor.quit(),
+            Err(Error::InstanceNeedsRestart(_)) => self.monitor.quit().await,
             Err(Error::InstanceNotRunning(_)) => Ok(()),
             result => result.map(|_| ()),
         }
     }
 
     async fn call(&self, method: VmMethod) -> Result<Value> {
-        let socket = match self.system.connect_socket(&self.socket, None) {
+        let socket = match self.system.connect_socket(&self.socket) {
             Ok(socket) => socket,
             Err(_) if self.monitor.is_running() => {
                 return Err(Error::InstanceNeedsRestart(self.name.clone()));

@@ -1,10 +1,9 @@
 use crate::error::{Error, Result};
 use crate::platform::unix_socket::UnixStream;
-use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener, Network, OsSystem, Socket};
+use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener, Network, OsSystem};
 use socket2::{Domain, SockAddr, Type};
 use std::net::TcpListener;
 use std::path::Path;
-use std::time::Duration;
 
 const SOCKET_BACKLOG: i32 = 128;
 
@@ -18,11 +17,9 @@ impl Network for OsSystem {
         })
     }
 
-    fn connect_socket(&self, path: &Path, timeout: Option<Duration>) -> Result<Box<dyn Socket>> {
+    fn connect_socket(&self, path: &Path) -> Result<Box<dyn AsyncSocket>> {
         let socket = socket2::Socket::new(Domain::UNIX, Type::STREAM, None)?;
         socket.connect(&SockAddr::unix(path)?)?;
-        socket.set_read_timeout(timeout)?;
-        socket.set_write_timeout(timeout)?;
         Ok(Box::new(UnixStream::new(socket)))
     }
 
@@ -46,7 +43,7 @@ impl Network for OsSystem {
 }
 
 impl Listener for socket2::Socket {
-    fn accept(&self) -> Result<Box<dyn Socket>> {
+    fn accept(&self) -> Result<Box<dyn AsyncSocket>> {
         let (socket, _) = socket2::Socket::accept(self)?;
         // macOS and Windows pass the non-blocking mode on to accepted sockets
         socket.set_nonblocking(false)?;
