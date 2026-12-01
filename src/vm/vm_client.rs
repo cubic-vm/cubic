@@ -5,10 +5,10 @@ use crate::qemu::QemuMonitorClient;
 use crate::vm::VmState;
 use crate::vm::vm_message::{METHOD_NOT_FOUND, VmMessage, VmMethod};
 use serde_json::Value;
-use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 const API_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -35,32 +35,32 @@ impl VmClient {
         self.system.connect_socket(&self.socket, None).is_ok() || self.monitor.is_running()
     }
 
-    pub fn get_state(&self) -> VmState {
-        match self.call(VmMethod::GetState) {
+    pub async fn get_state(&self) -> VmState {
+        match self.call(VmMethod::GetState).await {
             Ok(state) => serde_json::from_value(state).unwrap_or(VmState::Running),
             Err(Error::InstanceNotRunning(_)) => VmState::Stopped,
             Err(_) => VmState::Running,
         }
     }
 
-    pub fn stop(&mut self) -> Result<()> {
-        match self.call(VmMethod::Stop) {
+    pub async fn stop(&mut self) -> Result<()> {
+        match self.call(VmMethod::Stop).await {
             Err(Error::InstanceNeedsRestart(_)) => self.monitor.stop(),
             Err(Error::InstanceNotRunning(_)) => Ok(()),
             result => result.map(|_| ()),
         }
     }
 
-    pub fn quit(&mut self) -> Result<()> {
-        match self.call(VmMethod::Quit) {
+    pub async fn quit(&mut self) -> Result<()> {
+        match self.call(VmMethod::Quit).await {
             Err(Error::InstanceNeedsRestart(_)) => self.monitor.quit(),
             Err(Error::InstanceNotRunning(_)) => Ok(()),
             result => result.map(|_| ()),
         }
     }
 
-    fn call(&self, method: VmMethod) -> Result<Value> {
-        let socket = match self.system.connect_socket(&self.socket, Some(API_TIMEOUT)) {
+    async fn call(&self, method: VmMethod) -> Result<Value> {
+        let socket = match self.system.connect_socket(&self.socket, None) {
             Ok(socket) => socket,
             Err(_) if self.monitor.is_running() => {
                 return Err(Error::InstanceNeedsRestart(self.name.clone()));
@@ -70,11 +70,14 @@ impl VmClient {
         let mut stream = BufReader::new(socket);
         let mut request = serde_json::to_string(&VmMessage::build_request(method))?;
         request.push('\n');
-        stream.get_mut().write_all(request.as_bytes())?;
-        stream.get_mut().flush()?;
-
         let mut line = String::new();
-        stream.read_line(&mut line)?;
+        let exchange = async {
+            stream.get_mut().write_all(request.as_bytes()).await?;
+            stream.read_line(&mut line).await
+        };
+        tokio::time::timeout(API_TIMEOUT, exchange)
+            .await
+            .map_err(|_| Error::VmRequestFailed(std::io::ErrorKind::TimedOut.to_string()))??;
         match serde_json::from_str(&line)? {
             VmMessage::Result { result, .. } => Ok(result),
             VmMessage::Error { error, .. } if error.code == METHOD_NOT_FOUND => {
@@ -113,45 +116,45 @@ mod tests {
         system.get_socket_output(Environment::default().get_monitor_socket("test"))
     }
 
-    #[test]
-    fn test_get_state_reads_the_state_from_the_reply() {
+    #[tokio::test]
+    async fn test_get_state_reads_the_state_from_the_reply() {
         let reply = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"stopping\"}\n";
         let client = build_client(&build_system(Some(reply)));
 
-        assert_eq!(client.get_state(), VmState::Stopping);
+        assert_eq!(client.get_state().await, VmState::Stopping);
     }
 
-    #[test]
-    fn test_unknown_method_asks_for_a_restart() {
+    #[tokio::test]
+    async fn test_unknown_method_asks_for_a_restart() {
         let reply = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n";
         let client = build_client(&build_system(Some(reply)));
 
-        let result = client.call(VmMethod::GetState);
+        let result = client.call(VmMethod::GetState).await;
 
         assert!(matches!(result, Err(Error::InstanceNeedsRestart(name)) if name == "test"));
     }
 
-    #[test]
-    fn test_instance_without_api_socket_needs_a_restart_but_stops_over_the_monitor() {
+    #[tokio::test]
+    async fn test_instance_without_api_socket_needs_a_restart_but_stops_over_the_monitor() {
         let system = build_system(None);
         let mut client = build_client(&system);
 
         assert!(client.is_running());
         assert!(matches!(
-            client.call(VmMethod::GetState),
+            client.call(VmMethod::GetState).await,
             Err(Error::InstanceNeedsRestart(_))
         ));
-        client.stop().unwrap();
+        client.stop().await.unwrap();
         assert!(get_qmp_output(&system).ends_with(r#"{"id":"1","execute":"system_powerdown"}"#));
     }
 
-    #[test]
-    fn test_stop_returns_an_api_error_without_the_monitor() {
+    #[tokio::test]
+    async fn test_stop_returns_an_api_error_without_the_monitor() {
         let reply =
             b"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"busy\"}}\n";
         let system = build_system(Some(reply));
 
-        let result = build_client(&system).stop();
+        let result = build_client(&system).stop().await;
 
         assert!(matches!(result, Err(Error::VmRequestFailed(message)) if message == "busy"));
         assert!(get_qmp_output(&system).is_empty());

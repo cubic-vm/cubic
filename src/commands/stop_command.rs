@@ -59,7 +59,7 @@ impl StopCommand {
             for instance in stopping {
                 let mut vm = context.get_vm(instance);
                 if vm.is_running() {
-                    vm.quit()?;
+                    vm.quit().await?;
                     context.get_console().warn(&format!(
                         "{} did not shut down in {}s and was forced to quit",
                         instance.name,
@@ -107,9 +107,9 @@ impl Command for StopCommand {
         for instance in &stopping {
             let mut vm = context.get_vm(instance);
             if self.kill {
-                vm.quit()?;
+                vm.quit().await?;
             } else {
-                vm.stop()?;
+                vm.stop().await?;
             }
         }
 

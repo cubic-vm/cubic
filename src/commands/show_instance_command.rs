@@ -28,7 +28,8 @@ impl Command for ShowInstanceCommand {
         if let Some(os) = &instance.os {
             view.add("OS", os);
         }
-        view.add("State", context.get_vm(&instance).get_state().get_name());
+        let state = context.get_vm(&instance).get_state().await;
+        view.add("State", state.get_name());
         view.add("Arch", &instance.arch.to_string());
         view.add("vCPUs", &instance.cpus.to_string());
         view.add("Memory", &instance.mem.to_size());
