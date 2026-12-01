@@ -3,7 +3,7 @@
 Use the Host SSH Client
 =======================
 
-``cubic ssh`` is the short way into a guest. The SSH client of your host works
+``cubic sh`` is the short way into a guest. The SSH client of your host works
 just as well, which is what you want for an editor, an agent or a tool that
 speaks SSH on its own.
 
@@ -48,7 +48,7 @@ Use ``cubic start demo`` first.
 Check the Host Key
 ------------------
 
-``cubic ssh`` pins the host key of a guest in the config of the VM instance and
+``cubic sh`` pins the host key of a guest in the config of the VM instance and
 checks it at every login. Your host client keeps its own list in
 ``~/.ssh/known_hosts`` instead, so the first login asks you to confirm a
 fingerprint:
@@ -61,7 +61,7 @@ fingerprint:
 
 Compare it with the ``SSH Host Key`` line of ``cubic show --all`` and answer
 ``yes`` once both match. Cubic learns the key of a guest at its own first login,
-so run ``cubic ssh demo`` once when that line is missing.
+so run ``cubic sh demo`` once when that line is missing.
 
 Your client stores the answer under ``[localhost]:<port>``. Ports come back into
 use, so a later VM instance on the same port makes the client report a changed
@@ -91,7 +91,7 @@ The same by hand on a host without ``ssh-copy-id``:
 
 .. code-block::
 
-    $ cubic ssh demo
+    $ cubic sh demo
     alice@demo:~$ mkdir -p ~/.ssh && chmod 700 ~/.ssh
     alice@demo:~$ echo '<your-public-key>' >> ~/.ssh/authorized_keys
     alice@demo:~$ exit
@@ -149,7 +149,7 @@ your own key to the guest as shown above.
 Related
 -------
 
-* :ref:`copy files` with ``cubic scp`` instead
+* :ref:`copy files` with ``cubic cp`` instead
 * :ref:`port forward` to reach other services in the guest
 * :ref:`file locations` of the SSH key of a VM instance
 * :ref:`console login` reaches a guest whose SSH server stopped working

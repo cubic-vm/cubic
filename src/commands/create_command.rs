@@ -22,7 +22,7 @@ pub const DEFAULT_IMAGE: &str = "ubuntu";
 /// Create a VM instance
 ///
 /// This command only creates the VM instance. Use cubic start <instance> to power
-/// it on and cubic ssh <instance> to connect to it.
+/// it on and cubic sh <instance> to connect to it.
 ///
 /// Cubic generates a name like grumpy-dragon when the name is left out.
 /// The default image is the newest Ubuntu LTS release.

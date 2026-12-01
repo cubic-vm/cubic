@@ -39,34 +39,34 @@ fn check_target_is_running(context: &commands::Context, target: &TargetPath) -> 
 ///
 /// Data can be copied from host to VM instance, from VM instance to host, and
 /// between VM instances:
-/// $ cubic scp <path/to/host/file> <instance>:<path/to/guest/file>
-/// $ cubic scp <instance>:<path/to/guest/file> <path/to/host/file>
-/// $ cubic scp <instance>:<path/to/guest/file> <instance>:<path/to/guest/file>
+/// $ cubic cp <path/to/host/file> <instance>:<path/to/guest/file>
+/// $ cubic cp <instance>:<path/to/guest/file> <path/to/host/file>
+/// $ cubic cp <instance>:<path/to/guest/file> <instance>:<path/to/guest/file>
 ///
 /// Examples:
 ///
 ///   Upload a file from host to the VM instance 'trixie':
-///   $ cubic scp ./cubic.tar.gz trixie:~/
+///   $ cubic cp ./cubic.tar.gz trixie:~/
 ///
 ///   Upload the current directory to the VM instance 'trixie':
-///   $ cubic scp . trixie:~/
+///   $ cubic cp . trixie:~/
 ///
 ///   Download a directory from the VM instance 'trixie' to host:
-///   $ cubic scp trixie:~/Downloads .
+///   $ cubic cp trixie:~/Downloads .
 ///
 ///   Copy a file from the VM instance 'trixie' to 'noble':
-///   $ cubic scp trixie:~/cubic.tar.gz noble:~/
+///   $ cubic cp trixie:~/cubic.tar.gz noble:~/
 ///
 #[derive(Parser)]
-#[clap(alias = "cp", verbatim_doc_comment)]
-pub struct ScpCommand {
+#[clap(alias = "scp", verbatim_doc_comment)]
+pub struct CpCommand {
     /// Source of the data to copy
     from: TargetPath,
     /// Target of the data to copy
     to: TargetPath,
 }
 
-impl Command for ScpCommand {
+impl Command for CpCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
         check_target_is_running(context, &self.from)?;
         check_target_is_running(context, &self.to)?;

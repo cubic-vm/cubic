@@ -31,7 +31,7 @@ Connect to the VM instance over SSH and install nginx:
 
 .. code-block::
 
-    $ cubic ssh webserver
+    $ cubic sh webserver
     $ sudo apt update && sudo apt install -y nginx
 
 nginx starts automatically after installation and listens on port 80 inside
@@ -118,4 +118,4 @@ Related
 -------
 
 * :ref:`resources` of the VM instance
-* :ref:`ssh connect` instead of ``cubic ssh``
+* :ref:`ssh connect` instead of ``cubic sh``

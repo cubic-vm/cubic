@@ -3,7 +3,7 @@ set -euo pipefail
 
 version="$1"
 
-CMDS=(run create instances images ports show modify console ssh scp exec start \
+CMDS=(run create instances images ports show modify console sh cp exec start \
     stop restart rename clone snapshot restore delete prune log completions)
 
 function generate_cmd_doc() {

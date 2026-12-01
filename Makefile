@@ -7,7 +7,7 @@ DOCKER_CMD=docker run --rm -it -v .:/usr/local/app \
 VULNLOG_IMAGE=ghcr.io/vulnlog/vulnlog:0.17.0
 VULNLOG_CMD=docker run --rm --user $$(id -u):$$(id -g) -v .:/work ${VULNLOG_IMAGE}
 
-CMDS= run create instances images ports show modify console ssh scp start stop \
+CMDS= run create instances images ports show modify console sh cp start stop \
 		restart rename clone delete prune completions
 
 build-image:

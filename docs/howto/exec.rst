@@ -86,7 +86,7 @@ The code 255 means the session ended without a result from the guest, for
 example when the connection broke or when you left the session with Enter,
 ``~``, ``.``.
 
-``cubic ssh`` and ``cubic run`` work the same way and end with the exit code of
+``cubic sh`` and ``cubic run`` work the same way and end with the exit code of
 the login shell in the guest.
 
 A command that reads from a pipe or a file works as well, because Cubic asks for

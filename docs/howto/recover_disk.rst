@@ -4,7 +4,7 @@ Recover Data from a Disk Image
 ==============================
 
 This guide gets files out of a VM instance that no longer boots or no longer
-answers ``cubic ssh``. The disk of a VM instance is a plain ``qcow2`` image, so
+answers ``cubic sh``. The disk of a VM instance is a plain ``qcow2`` image, so
 ``qemu-img`` and ``qemu-nbd`` read it straight from the host.
 
 Stop the VM Instance
@@ -88,7 +88,7 @@ open the result with the disk tools of your system:
         ~/Library/cubic/machines/demo/machine.img machine.raw
 
 A Linux VM instance can do the work as well. Copy the image into one with
-``cubic scp`` and use the tools above inside that guest.
+``cubic cp`` and use the tools above inside that guest.
 
 Related
 -------

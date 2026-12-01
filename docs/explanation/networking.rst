@@ -80,8 +80,8 @@ Packets are dropped inside the QEMU process, so the isolation does not depend on
 a firewall of the host being configured correctly.
 
 Explicit port forwards keep working, and that includes the SSH port Cubic sets
-up. An isolated VM instance is therefore still reachable with ``cubic ssh``,
-``cubic exec`` and ``cubic scp``, which is what makes isolation usable rather
+up. An isolated VM instance is therefore still reachable with ``cubic sh``,
+``cubic exec`` and ``cubic cp``, which is what makes isolation usable rather
 than a dead end. Use it for untrusted code or for a build that must not reach
 the network.
 

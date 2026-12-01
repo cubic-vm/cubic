@@ -91,7 +91,7 @@ User and Terminal
        wins. A value of ``root`` or an unusable name falls back to ``cubic``.
        Use ``cubic create --user`` to set the name per VM instance.
    * - ``TERM``
-     - Terminal type requested for the SSH session of ``cubic ssh`` and
+     - Terminal type requested for the SSH session of ``cubic sh`` and
        ``cubic exec``. Falls back to ``xterm``.
    * - ``NO_COLOR``
      - Turns off colored output when it is set to any value, including an empty

@@ -15,7 +15,7 @@ Connect over SSH and set a password for your own account:
 
 .. code-block::
 
-    $ cubic ssh demo
+    $ cubic sh demo
     alice@demo:~$ sudo passwd alice
 
 The command asks for the new password twice. Nothing else is needed, because

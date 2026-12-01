@@ -37,12 +37,12 @@ Every command can be shortened while the short form stays unique, so
 Connect with SSH
 ----------------
 
-The VM instance is not running yet. ``cubic ssh`` starts it, waits for the boot
+The VM instance is not running yet. ``cubic sh`` starts it, waits for the boot
 to finish and then opens the shell, so the first output takes a few seconds:
 
 .. code-block::
 
-    $ cubic ssh example
+    $ cubic sh example
     Welcome to Ubuntu 26.04.1 LTS (GNU/Linux 7.0.0-30-generic x86_64)
 
      * Documentation:  https://docs.ubuntu.com
@@ -80,7 +80,7 @@ The VM instance keeps running after you leave it:
 Next Steps
 ----------
 
-Connect again at any time with ``cubic ssh example``. Stop the VM instance with
+Connect again at any time with ``cubic sh example``. Stop the VM instance with
 ``cubic stop example`` and delete it when you no longer need it:
 
 .. code-block::

@@ -71,7 +71,7 @@ pub enum Error {
     UnsupportedTemplateVersion(u32),
 
     #[error(
-        "Instance name '{0}' is already taken.\n\nOptions:\n  - Choose a different name\n  - Connect to existing instance: `cubic ssh {0}`"
+        "Instance name '{0}' is already taken.\n\nOptions:\n  - Choose a different name\n  - Connect to existing instance: `cubic sh {0}`"
     )]
     InstanceAlreadyExists(String),
 

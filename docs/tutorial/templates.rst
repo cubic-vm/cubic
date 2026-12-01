@@ -57,7 +57,7 @@ Check the First Boot Command
 
 .. code-block::
 
-    $ cubic ssh web-1
+    $ cubic sh web-1
     alice@web-1:~$ cloud-init status --wait
     status: done
     alice@web-1:~$ cat /etc/cubic-tutorial
@@ -65,7 +65,7 @@ Check the First Boot Command
     alice@web-1:~$ exit
     logout
 
-``cubic ssh`` returns as soon as the guest accepts connections, which can be
+``cubic sh`` returns as soon as the guest accepts connections, which can be
 before the ``run`` commands are finished. ``cloud-init status --wait`` waits for
 them, so the file is there when you look.
 

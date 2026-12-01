@@ -20,7 +20,7 @@ environment:
 .. code-block::
 
     $ export GITHUB_TOKEN=ghp_yourTokenHere
-    $ cubic ssh builder --env GITHUB_TOKEN
+    $ cubic sh builder --env GITHUB_TOKEN
 
 Confirm inside the guest that the value arrived:
 
@@ -38,13 +38,13 @@ Use ``KEY=VALUE`` when the value is not set on the host:
 
 .. code-block::
 
-    $ cubic ssh builder --env BUILD_TARGET=release
+    $ cubic sh builder --env BUILD_TARGET=release
 
 Both forms can be repeated and combined:
 
 .. code-block::
 
-    $ cubic ssh builder --env GITHUB_TOKEN --env BUILD_TARGET=release
+    $ cubic sh builder --env GITHUB_TOKEN --env BUILD_TARGET=release
 
 Use It for a Build
 ------------------
