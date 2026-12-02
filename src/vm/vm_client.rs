@@ -77,14 +77,22 @@ impl VmClient {
         };
         tokio::time::timeout(API_TIMEOUT, exchange)
             .await
-            .map_err(|_| Error::VmRequestFailed(std::io::ErrorKind::TimedOut.to_string()))??;
-        match serde_json::from_str(&line)? {
+            .map_err(|_| Error::VmRequestTimeout(self.name.clone()))?
+            .map_err(|error| Error::VmRequestFailed(self.name.clone(), error.to_string()))?;
+        let message: VmMessage = serde_json::from_str(&line)
+            .map_err(|error| Error::VmInvalidReply(self.name.clone(), error.to_string()))?;
+        match message {
             VmMessage::Result { result, .. } => Ok(result),
             VmMessage::Error { error, .. } if error.code == METHOD_NOT_FOUND => {
                 Err(Error::InstanceNeedsRestart(self.name.clone()))
             }
-            VmMessage::Error { error, .. } => Err(Error::VmRequestFailed(error.message)),
-            VmMessage::Request { .. } => Err(Error::VmRequestFailed("Invalid reply".to_string())),
+            VmMessage::Error { error, .. } => {
+                Err(Error::VmRequestFailed(self.name.clone(), error.message))
+            }
+            VmMessage::Request { .. } => {
+                let reason = "unexpected request".to_string();
+                Err(Error::VmInvalidReply(self.name.clone(), reason))
+            }
         }
     }
 }
@@ -156,7 +164,7 @@ mod tests {
 
         let result = build_client(&system).stop().await;
 
-        assert!(matches!(result, Err(Error::VmRequestFailed(message)) if message == "busy"));
+        assert!(matches!(result, Err(Error::VmRequestFailed(_, reason)) if reason == "busy"));
         assert!(get_qmp_output(&system).is_empty());
     }
 }

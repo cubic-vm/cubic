@@ -15,9 +15,8 @@ impl SshKeyGenerator {
 
     pub fn generate_key(&self, system: &dyn FileSystem, private_key_path: &Path) -> Result<()> {
         let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519)
-            .map_err(Error::from)?
-            .to_openssh(LineEnding::LF)
-            .map_err(Error::from)?;
+            .and_then(|key| key.to_openssh(LineEnding::LF))
+            .map_err(|error| Error::GenerateSshKey(private_key_path.to_path_buf(), error))?;
 
         system.write_file(private_key_path, key.as_bytes())
     }
@@ -28,10 +27,8 @@ impl SshKeyGenerator {
         private_key_path: &Path,
     ) -> Result<String> {
         PrivateKey::read_openssh(&mut system.open_file(private_key_path)?)
-            .map_err(Error::from)?
-            .public_key()
-            .to_openssh()
-            .map_err(Error::from)
+            .and_then(|key| key.public_key().to_openssh())
+            .map_err(|error| Error::ReadSshKey(private_key_path.to_path_buf(), error))
     }
 }
 

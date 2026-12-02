@@ -99,10 +99,9 @@ impl ImageFetcher {
         let client = WebClient::new()?;
         let image = &self.resolve_image(&client, image).await?;
 
-        let expected = self
-            .fetch_checksum(&client, image)
-            .await?
-            .ok_or(Error::InvalidChecksum)?;
+        let checksum = self.fetch_checksum(&client, image).await?;
+        let expected = checksum
+            .ok_or_else(|| Error::ChecksumNotFound(image.to_name(), image.get_checksum_url()))?;
 
         let download = client.download(&image.get_image_url()).await?;
         let file = system.create_file(temp_file)?;
@@ -117,7 +116,7 @@ impl ImageFetcher {
         let actual = hasher.finalize();
         let result = result.and_then(|()| {
             if actual != expected {
-                return Err(Error::InvalidChecksum);
+                return Err(Error::ChecksumMismatch(image.to_name()));
             }
             system.rename_file(temp_file, target_file)
         });

@@ -29,7 +29,7 @@ impl FromStr for SnapshotName {
             .ok_or("Snapshot must be written as <instance>/<snapshot>")?;
         if !util::is_name(name) {
             return Err(
-                "Snapshot name must only contain letters, numbers, underlines and dashes"
+                "Snapshot name must only contain letters, digits, underscores and dashes"
                     .to_string(),
             );
         }

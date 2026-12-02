@@ -116,11 +116,14 @@ impl Command for ModifyCommand {
             let qemu_img = QemuImg::new(context.get_system());
             // Without image info, qemu-img resize still refuses to shrink
             let info = qemu_img.get_image_info(&image).await;
-            if info.is_some_and(|info| info.virtual_size.get_bytes() >= disk.get_bytes()) {
+            let size = info.map_or(0, |info| info.virtual_size.get_bytes());
+            if size > disk.get_bytes() {
                 return Err(Error::CannotShrinkDisk(instance.name.to_string()));
             }
 
-            qemu_img.resize(&image, disk.get_bytes() as u64).await?;
+            if size != disk.get_bytes() {
+                qemu_img.resize(&image, disk.get_bytes() as u64).await?;
+            }
         }
 
         if self.isolate {
@@ -238,6 +241,27 @@ mod tests {
             .await;
 
         assert!(matches!(result, Err(Error::CannotShrinkDisk(name)) if name == "test"));
+        let commands = system.get_executed_commands();
+        assert!(!commands.iter().any(|c| c.starts_with("qemu-img resize")));
+    }
+
+    #[tokio::test]
+    async fn test_modify_keeps_a_disk_of_the_same_size() {
+        let builder = ContextBuilder::new(SystemMock::new());
+        builder.add_instances(vec![Instance {
+            name: "test".to_string(),
+            ..Instance::default()
+        }]);
+        builder.add_image_info("test", 0, 4 * GIB as u64, &[]);
+        let system = Arc::clone(builder.get_system());
+        let context = builder.build();
+
+        ModifyCommand::try_parse_from(["modify", "test", "--disk", "4G"])
+            .unwrap()
+            .run(&context)
+            .await
+            .unwrap();
+
         let commands = system.get_executed_commands();
         assert!(!commands.iter().any(|c| c.starts_with("qemu-img resize")));
     }

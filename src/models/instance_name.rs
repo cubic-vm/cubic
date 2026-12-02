@@ -23,7 +23,7 @@ impl FromStr for InstanceName {
             })
         } else {
             Err(
-                "Instance name must only contain letters, numbers, underlines and dashes"
+                "Instance name must only contain letters, digits, underscores and dashes"
                     .to_string(),
             )
         }

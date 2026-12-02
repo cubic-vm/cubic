@@ -122,6 +122,7 @@ impl<'a> SshClient<'a> {
         user: &str,
         machine: &str,
     ) -> Result<(), Error> {
+        let name = machine.to_string();
         loop {
             let password = self
                 .context
@@ -132,7 +133,7 @@ impl<'a> SshClient<'a> {
             if session
                 .authenticate_password(user, password)
                 .await
-                .map_err(|_| Error::SshAuthFailed(machine.to_string()))?
+                .map_err(|error| Error::SshConnectionFailed(name.clone(), error.to_string()))?
                 .success()
             {
                 break;
@@ -244,12 +245,17 @@ impl<'a> SshClient<'a> {
                 offered: Arc::clone(&offered),
             };
             let config = Arc::new(client::Config::default());
-            if let Ok(stream) = self.context.get_system().connect_stream(port).await
-                && let Ok(s) = client::connect_stream(config, stream, sh).await
-            {
-                session = s;
-                break;
-            }
+            let reason = match self.context.get_system().connect_stream(port).await {
+                Ok(stream) => match client::connect_stream(config, stream, sh).await {
+                    Ok(s) => {
+                        session = s;
+                        break;
+                    }
+                    Err(error) => error.to_string(),
+                },
+                Err(Error::ConnectionFailed(_, error)) => error.to_string(),
+                Err(error) => error.to_string(),
+            };
 
             let key = offered.lock().unwrap().clone();
             if let (Some(key), Some(pinned_key)) = (key, pinned.clone())
@@ -266,7 +272,7 @@ impl<'a> SshClient<'a> {
                 continue;
             }
 
-            return Err(Error::SshConnectionFailed(machine.to_string()));
+            return Err(Error::SshConnectionFailed(machine.to_string(), reason));
         }
 
         console.debug(&format!("Connected to 127.0.0.1:{port}"));
@@ -297,7 +303,7 @@ impl<'a> SshClient<'a> {
             .is_ssh_ready(self.context.get_system(), port)
             .await
         {
-            return Err(Error::SshConnectionFailed(machine));
+            return Err(Error::SshPortNotReady(machine));
         }
         let mut session = self.connect(&machine, port, instance).await?;
         let keys = [key];
@@ -331,7 +337,7 @@ impl<'a> SshClient<'a> {
         session
             .channel_open_session()
             .await
-            .map_err(|_| Error::SshConnectionFailed(machine.to_string()))
+            .map_err(|error| Error::SshConnectionFailed(machine.to_string(), error.to_string()))
     }
 
     /// Forwards stdin to the guest. On EOF it passes the EOF on and then waits
@@ -381,6 +387,7 @@ impl<'a> SshClient<'a> {
         instance: &str,
         channel: Channel<russh::client::Msg>,
     ) -> Result<u8, Error> {
+        let instance = instance.to_string();
         let console = self.context.get_console();
         // A pty is what an interactive session needs, but it also keeps the
         // guest from ever seeing the end of stdin. Ask for one only when stdin
@@ -395,7 +402,7 @@ impl<'a> SshClient<'a> {
             channel
                 .request_pty(false, &term, w, h, 0, 0, &[])
                 .await
-                .map_err(|_| Error::SshConnectionFailed(instance.to_string()))?;
+                .map_err(|error| Error::SshConnectionFailed(instance.clone(), error.to_string()))?;
         }
 
         for var in &self.env_vars {
@@ -413,19 +420,19 @@ impl<'a> SshClient<'a> {
             channel
                 .set_env(false, name, value)
                 .await
-                .map_err(|_| Error::SshConnectionFailed(instance.to_string()))?;
+                .map_err(|error| Error::SshConnectionFailed(instance.clone(), error.to_string()))?;
         }
 
         if let Some(cmd) = &self.cmd {
             channel
                 .exec(true, cmd.as_str())
                 .await
-                .map_err(|_| Error::SshConnectionFailed(instance.to_string()))?;
+                .map_err(|error| Error::SshConnectionFailed(instance.clone(), error.to_string()))?;
         } else {
             channel
                 .request_shell(true)
                 .await
-                .map_err(|_| Error::SshConnectionFailed(instance.to_string()))?;
+                .map_err(|error| Error::SshConnectionFailed(instance.clone(), error.to_string()))?;
         }
         let (mut ssh_in, ssh_out) = channel.split();
         let mut ssh_writer = ssh_out.make_writer();

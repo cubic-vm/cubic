@@ -1,4 +1,5 @@
 use crate::commands::CommandDispatcher;
+use crate::error::Error;
 use crate::platform::{OsSystem, System};
 use crate::view::Console;
 use clap::Parser;
@@ -15,6 +16,9 @@ impl CubicApp {
             .await;
         if let Err(error) = &result {
             console.error(&error.to_string());
+            if let Error::SystemCommandFailed(_, command, _) = error {
+                console.debug(&format!("Command: {command}"));
+            }
         }
         result.map_or(1, i32::from)
     }

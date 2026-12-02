@@ -16,9 +16,9 @@ impl LoadInstanceAction {
 
     pub fn run(&self, context: &Context, name: &str) -> Result<Instance> {
         match self.read(context, name) {
-            Err(error @ Error::InvalidInstanceConfig { .. }) => {
+            Err(error @ Error::LoadInstanceConfigFailed { .. }) => {
                 context.get_console().warn(&format!(
-                    "{error}\n\nResetting instance '{name}' to the default settings."
+                    "{error}\n\nResetting VM instance '{name}' to the default settings."
                 ));
 
                 let mut instance = self.build_default_instance(context, name)?;
@@ -32,15 +32,15 @@ impl LoadInstanceAction {
     /// Reads the config as it is, without replacing a broken one
     pub fn read(&self, context: &Context, name: &str) -> Result<Instance> {
         if !context.has_instance(name) {
-            return Err(Error::NotFound(name.to_string()));
+            return Err(Error::InstanceNotFound(name.to_string()));
         }
 
         let path = context.get_env().get_instance_toml_config_file(name);
         let mut file = context
             .get_system()
             .open_file(&path)
-            .map_err(|error| Error::from_config(name, error))?;
-        TomlInstanceDeserializer::new().deserialize(name, &mut file)
+            .map_err(|error| Error::from_config(name, &path, error))?;
+        TomlInstanceDeserializer::new().deserialize(name, &path, &mut file)
     }
 
     fn build_default_instance(&self, context: &Context, name: &str) -> Result<Instance> {
@@ -144,7 +144,7 @@ ssh_port = 14357
 
         assert!(matches!(
             LoadInstanceAction::new().run(&context, "missing"),
-            Err(Error::NotFound(name)) if name == "missing"
+            Err(Error::InstanceNotFound(name)) if name == "missing"
         ));
     }
 
@@ -155,7 +155,7 @@ ssh_port = 14357
 
         assert!(matches!(
             LoadInstanceAction::new().read(&context, "test"),
-            Err(Error::InvalidInstanceConfig { name, .. }) if name == "test"
+            Err(Error::LoadInstanceConfigFailed { name, .. }) if name == "test"
         ));
     }
 }

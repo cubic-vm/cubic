@@ -5,8 +5,6 @@ use std::process::Command;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const TIMED_OUT: &str = "The command timed out.";
-
 pub struct SystemCommand {
     command: Command,
 }
@@ -22,7 +20,8 @@ impl SystemCommand {
         stdin: Option<&str>,
         timeout: Option<Duration>,
     ) -> Result<Vec<u8>> {
-        let line = self.command.get_command();
+        let program = self.command.get_program().to_string_lossy().into_owned();
+        let command = self.command.get_command();
         let mut child = process.spawn(self.command, SpawnMode::Attached)?;
         let mut input = child.take_stdin();
         let mut stdout = child.take_stdout();
@@ -38,11 +37,11 @@ impl SystemCommand {
         };
 
         match tokio::time::timeout(timeout.unwrap_or(Duration::MAX), run).await {
-            Err(_) => Err(Error::SystemCommandFailed(line, TIMED_OUT.to_string())),
+            Err(_) => Err(Error::SystemCommandTimeout(program)),
             Ok(true) => Ok(out),
             Ok(false) => {
                 let stderr = String::from_utf8_lossy(&err).into_owned();
-                Err(Error::SystemCommandFailed(line, stderr))
+                Err(Error::SystemCommandFailed(program, command, stderr))
             }
         }
     }
