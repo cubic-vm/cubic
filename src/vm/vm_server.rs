@@ -1,5 +1,5 @@
 use crate::commands::Context;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::models::Instance;
 use crate::platform::{AsyncSocket, Listener};
 use crate::qemu::QemuMonitorClient;
@@ -26,21 +26,22 @@ pub struct VmServer<'a> {
 }
 
 impl<'a> VmServer<'a> {
-    pub fn bind(context: &'a Context, instance: &Instance) -> Result<Self> {
+    /// Returns None when another VM process already serves this instance.
+    pub fn bind(context: &'a Context, instance: &Instance) -> Result<Option<Self>> {
         let system = context.get_system();
         let path = context.get_env().get_api_socket(&instance.name);
         if system.connect_socket(&path).is_ok() {
-            return Err(Error::InstanceNotStopped(instance.name.clone()));
+            return Ok(None);
         }
         system.remove_file(&path).ok();
         let listener = system.bind_socket(&path)?;
-        Ok(VmServer {
+        Ok(Some(VmServer {
             context,
             instance: instance.clone(),
             path,
             listener,
             state: Cell::new(VmState::Starting),
-        })
+        }))
     }
 
     // A fresh monitor per use keeps the single QMP client slot free
@@ -135,13 +136,13 @@ mod tests {
     }
 
     #[test]
-    fn test_bind_fails_while_a_vm_answers() {
+    fn test_bind_yields_to_a_vm_that_already_answers() {
         let path = Environment::default().get_api_socket("test");
         let context = ContextBuilder::new(SystemMock::new().add_socket(path, b"")).build();
 
         let result = VmServer::bind(&context, &build_instance());
 
-        assert!(matches!(result, Err(Error::InstanceNotStopped(name)) if name == "test"));
+        assert!(matches!(result, Ok(None)));
     }
 
     #[test]
@@ -152,7 +153,9 @@ mod tests {
         let system = Arc::clone(builder.get_system());
         let context = builder.build();
 
-        let _server = VmServer::bind(&context, &build_instance()).unwrap();
+        let _server = VmServer::bind(&context, &build_instance())
+            .unwrap()
+            .unwrap();
 
         assert!(!system.exists_path(&path));
         assert!(VmClient::new(system, &env, &build_instance()).is_running());
@@ -180,7 +183,9 @@ mod tests {
 
     async fn send_line(line: &str) -> (String, String) {
         let context = ContextBuilder::new(SystemMock::new()).build();
-        let server = VmServer::bind(&context, &build_instance()).unwrap();
+        let server = VmServer::bind(&context, &build_instance())
+            .unwrap()
+            .unwrap();
         let (qemu, mut monitor) = build_running_monitor();
 
         let reply = ask(&server, &mut monitor, line).await;
@@ -231,7 +236,9 @@ mod tests {
         let builder = ContextBuilder::new(SystemMock::new());
         let system = Arc::clone(builder.get_system());
         let context = builder.build();
-        let server = VmServer::bind(&context, &build_instance()).unwrap();
+        let server = VmServer::bind(&context, &build_instance())
+            .unwrap()
+            .unwrap();
         let get_state = build_request("get-state");
         let (_, mut monitor) = build_running_monitor();
 
@@ -252,7 +259,9 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn test_silent_client_is_dropped_after_the_timeout() {
         let context = ContextBuilder::new(SystemMock::new()).build();
-        let server = VmServer::bind(&context, &build_instance()).unwrap();
+        let server = VmServer::bind(&context, &build_instance())
+            .unwrap()
+            .unwrap();
         let (_, mut monitor) = build_running_monitor();
 
         let ask = ask(&server, &mut monitor, "");

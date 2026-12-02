@@ -3,7 +3,6 @@ use crate::models::{Environment, Instance, PortForward};
 use crate::platform::{AsyncSocket, System};
 use crate::qemu::{NETDEV_ID, QmpMessage};
 use serde_json::{Value, json};
-use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -42,7 +41,8 @@ impl QemuMonitorClient {
         if output.is_empty() {
             Ok(())
         } else {
-            Err(Error::HostfwdCommandFailed(output))
+            let name = self.name.clone();
+            Err(Error::PortForwardFailed(name, fwd.to_string(), output))
         }
     }
 
@@ -56,7 +56,8 @@ impl QemuMonitorClient {
         let command = format!("hostfwd_remove {NETDEV_ID} {rule}");
         let output = self.run_hmp_command(&command).await?;
         if output.contains("not found") {
-            Err(Error::HostfwdCommandFailed(output))
+            let name = self.name.clone();
+            Err(Error::PortForwardFailed(name, fwd.to_string(), output))
         } else {
             Ok(())
         }
@@ -110,7 +111,9 @@ impl QemuMonitorClient {
             QmpMessage::Success { ret, .. } => {
                 Ok(ret.as_str().unwrap_or_default().trim().to_string())
             }
-            QmpMessage::Error { error, .. } => Err(Error::HostfwdCommandFailed(error.desc)),
+            QmpMessage::Error { error, .. } => {
+                Err(Error::VmRequestFailed(self.name.clone(), error.desc))
+            }
             _ => Ok(String::new()),
         }
     }
@@ -120,8 +123,8 @@ impl QemuMonitorClient {
         let stream = self.get_stream()?.get_mut();
         tokio::time::timeout(QMP_TIMEOUT, stream.write_all(request.as_bytes()))
             .await
-            .map_err(|_| Error::Io(ErrorKind::TimedOut.into()))??;
-        Ok(())
+            .map_err(|_| Error::VmRequestTimeout(self.name.clone()))?
+            .map_err(|error| Error::VmRequestFailed(self.name.clone(), error.to_string()))
     }
 
     async fn recv(&mut self) -> Result<QmpMessage> {
@@ -129,8 +132,10 @@ impl QemuMonitorClient {
         let stream = self.get_stream()?;
         tokio::time::timeout(QMP_TIMEOUT, stream.read_line(&mut response))
             .await
-            .map_err(|_| Error::Io(ErrorKind::TimedOut.into()))??;
-        Ok(serde_json::from_str(&response)?)
+            .map_err(|_| Error::VmRequestTimeout(self.name.clone()))?
+            .map_err(|error| Error::VmRequestFailed(self.name.clone(), error.to_string()))?;
+        serde_json::from_str(&response)
+            .map_err(|error| Error::VmInvalidReply(self.name.clone(), error.to_string()))
     }
 
     // Connects first, so the handshake takes its id ahead of this request
@@ -271,7 +276,7 @@ mod tests {
 
         assert!(matches!(
             client.add_hostfwd(&"127.0.0.1:4000:40/tcp".parse().unwrap()).await,
-            Err(Error::HostfwdCommandFailed(output)) if output == "Could not set up host forwarding rule"
+            Err(Error::PortForwardFailed(_, _, reason)) if reason == "Could not set up host forwarding rule"
         ));
     }
 }

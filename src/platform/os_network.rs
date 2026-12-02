@@ -1,4 +1,4 @@
-use crate::error::{Error, Result};
+use crate::error::{Error, FsOperation, Result};
 use crate::platform::unix_socket::{UnixListener, UnixStream};
 use crate::platform::{AsyncSocket, AsyncSocketFuture, Listener, Network, OsSystem};
 use socket2::{Domain, SockAddr, Type};
@@ -27,16 +27,19 @@ impl Network for OsSystem {
     // long as it takes the caller to hand it to whoever binds it for real.
     fn bind_port(&self) -> Result<u16> {
         TcpListener::bind("127.0.0.1:0")
-            .map_err(|_| Error::NoPortAvailable)?
-            .local_addr()
+            .and_then(|listener| listener.local_addr())
             .map(|addr| addr.port())
-            .map_err(|_| Error::NoPortAvailable)
+            .map_err(Error::PortReservationFailed)
     }
 
     fn bind_socket(&self, path: &Path) -> Result<Box<dyn Listener>> {
-        let socket = socket2::Socket::new(Domain::UNIX, Type::STREAM, None)?;
-        socket.bind(&SockAddr::unix(path)?)?;
-        socket.listen(SOCKET_BACKLOG)?;
+        let socket = socket2::Socket::new(Domain::UNIX, Type::STREAM, None)
+            .and_then(|socket| {
+                socket.bind(&SockAddr::unix(path)?)?;
+                socket.listen(SOCKET_BACKLOG)?;
+                Ok(socket)
+            })
+            .map_err(|error| Error::from_fs(FsOperation::CreateSocket, path, error))?;
         Ok(Box::new(UnixListener::spawn(socket)))
     }
 }

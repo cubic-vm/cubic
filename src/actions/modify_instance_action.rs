@@ -23,7 +23,7 @@ impl ModifyInstanceAction {
         let path = env.get_instance_toml_config_file(&instance.name);
         match LoadInstanceAction::new().read(context, &instance.name) {
             Ok(fresh) => *instance = fresh,
-            Err(Error::InvalidInstanceConfig { .. }) => {}
+            Err(Error::LoadInstanceConfigFailed { .. }) => {}
             Err(error) => return Err(error),
         }
         apply(instance);

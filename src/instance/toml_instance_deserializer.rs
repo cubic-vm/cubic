@@ -1,6 +1,7 @@
 use crate::error::{Error, Result};
 use crate::models::Instance;
 use std::io::Read;
+use std::path::Path;
 use std::str;
 
 #[derive(Default)]
@@ -11,18 +12,18 @@ impl TomlInstanceDeserializer {
         Self
     }
 
-    pub fn deserialize(&self, name: &str, reader: &mut dyn Read) -> Result<Instance> {
+    pub fn deserialize(&self, name: &str, path: &Path, reader: &mut dyn Read) -> Result<Instance> {
         let mut data = String::new();
         reader
             .read_to_string(&mut data)
-            .map_err(|error| Error::from_config(name, error))?;
+            .map_err(|error| Error::from_config(name, path, error))?;
 
         toml::from_str(&data)
             .map(|mut instance: Instance| {
                 instance.name = name.to_string();
                 instance
             })
-            .map_err(|error| Error::from_config(name, error))
+            .map_err(|error| Error::from_config(name, path, error))
     }
 }
 
@@ -36,8 +37,8 @@ mod tests {
     fn test_deserialize_broken_file() {
         let reader = &mut BufReader::new("cpus = ".as_bytes());
         assert!(matches!(
-            TomlInstanceDeserializer::new().deserialize("test", reader),
-            Err(Error::InvalidInstanceConfig { name, .. }) if name == "test"
+            TomlInstanceDeserializer::new().deserialize("test", Path::new("/instance.toml"), reader),
+            Err(Error::LoadInstanceConfigFailed { name, .. }) if name == "test"
         ));
     }
 
@@ -54,7 +55,7 @@ ssh_port = 14357
         );
 
         let instance = TomlInstanceDeserializer::new()
-            .deserialize("test", reader)
+            .deserialize("test", Path::new("/instance.toml"), reader)
             .expect("Cannot parse config");
         assert_eq!(instance.name, "test");
         assert_eq!(instance.user.as_str(), "cubic");
@@ -88,7 +89,7 @@ ssh_host_key = "ssh-ed25519 AAAA"
         );
 
         let instance = TomlInstanceDeserializer::new()
-            .deserialize("test", reader)
+            .deserialize("test", Path::new("/instance.toml"), reader)
             .expect("Cannot parse config");
         assert_eq!(instance.name, "test");
         assert_eq!(instance.user.as_str(), "tux");
@@ -123,7 +124,7 @@ ssh_port = 14357
         );
 
         let instance = TomlInstanceDeserializer::new()
-            .deserialize("test", reader)
+            .deserialize("test", Path::new("/instance.toml"), reader)
             .expect("Cannot parse config");
         assert_eq!(instance.name, "test");
         assert_eq!(instance.user.as_str(), "cubic");

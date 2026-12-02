@@ -100,10 +100,10 @@ impl<'a> QemuAcceleratorProbe<'a> {
             .await
             .map(|_| ())
             .map_err(|error| match error {
-                Error::SystemCommandFailed(_, stderr) if stderr.trim().is_empty() => {
+                Error::SystemCommandFailed(_, _, reason) if reason.trim().is_empty() => {
                     "QEMU did not come up".to_string()
                 }
-                Error::SystemCommandFailed(_, stderr) => stderr.trim().to_string(),
+                Error::SystemCommandFailed(_, _, reason) => reason.trim().to_string(),
                 other => other.to_string(),
             })
     }

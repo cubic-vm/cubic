@@ -108,7 +108,7 @@ impl DeleteCommand {
     fn check_image(context: &commands::Context, name: &ImageName) -> Result<()> {
         let image = ImageFactory::find_image(name)?;
         if !ImageStore::new().exists(context.get_system(), context.get_env(), &image) {
-            return Err(Error::NotFound(name.to_string()));
+            return Err(Error::ImageNotCached(name.to_string()));
         }
         Ok(())
     }
@@ -139,7 +139,7 @@ impl Command for DeleteCommand {
                 }
             };
             if !context.has_instance(instance_name.as_str()) {
-                return Err(Error::NotFound(instance_name.to_string()));
+                return Err(Error::InstanceNotFound(instance_name.to_string()));
             }
 
             if let ResourceName::Snapshot(snapshot_name) = target {
@@ -147,7 +147,7 @@ impl Command for DeleteCommand {
                 let image = env.get_instance_image_file(instance_name.as_str());
                 let qemu_img = QemuImg::new(context.get_system());
                 if !qemu_img.has_snapshot(&image, snapshot_name.as_str()).await {
-                    return Err(Error::NotFound(target.to_string()));
+                    return Err(Error::SnapshotNotFound(target.to_string()));
                 }
             }
         }
@@ -296,7 +296,7 @@ mod tests {
 
         assert!(matches!(
             build_command(&["test/clean"]).run(&context).await,
-            Err(Error::NotFound(name)) if name == "test/clean"
+            Err(Error::SnapshotNotFound(name)) if name == "test/clean"
         ));
         assert!(recorders.has_instance());
     }
@@ -322,7 +322,7 @@ mod tests {
 
         assert!(matches!(
             build_command(&["debian:bookworm:amd64"]).run(&context).await,
-            Err(Error::NotFound(name)) if name == image.to_string()
+            Err(Error::ImageNotCached(name)) if name == image.to_string()
         ));
     }
 }

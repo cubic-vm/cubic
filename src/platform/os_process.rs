@@ -47,7 +47,8 @@ impl OsSystem {
             return Error::SystemCommandNotFound(program);
         }
 
-        Error::SystemCommandFailed(command.get_command(), error.to_string())
+        let program = command.get_program().to_string_lossy().into_owned();
+        Error::SystemCommandFailed(program, command.get_command(), error.to_string())
     }
 }
 

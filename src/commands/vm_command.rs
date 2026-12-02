@@ -27,7 +27,9 @@ impl Command for VmCommand {
         let console = context.get_console();
         console.info(&format!("Starting VM instance '{name}'"));
         let instance = LoadInstanceAction::new().run(context, name)?;
-        let server = VmServer::bind(context, &instance)?;
+        let Some(server) = VmServer::bind(context, &instance)? else {
+            return Ok(0);
+        };
         let mut action = StartInstanceAction::new(&instance);
         tokio::select! {
             result = action.run(context, &self.qemu_args, self.accel.value) => result.map(|_| 0),
@@ -53,7 +55,7 @@ impl VmCommand {
             match ssh.try_login(&mut instance).await {
                 Ok(None) if first_boot => {}
                 Ok(session) => break Ok(session),
-                Err(Error::SshConnectionFailed(_)) => {}
+                Err(Error::SshConnectionFailed(..) | Error::SshPortNotReady(_)) => {}
                 Err(error) => break Err(error),
             }
             tokio::time::sleep(LOGIN_RETRY_DELAY).await;
@@ -89,7 +91,7 @@ impl VmCommand {
             let channel = ssh.open_session_channel(session, &name).await?;
             match ssh.shell(&name, channel).await? {
                 0 => {}
-                255 => return Err(Error::SshConnectionFailed(name)),
+                255 => return Err(Error::SshConnectionLost(name)),
                 code => {
                     let message = format!("Setup commands failed with exit code {code}");
                     context.get_console().error(&message);

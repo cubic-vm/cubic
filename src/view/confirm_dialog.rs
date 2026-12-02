@@ -1,4 +1,4 @@
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::view::Console;
 use std::sync::Arc;
 
@@ -14,7 +14,10 @@ impl ConfirmDialog {
     }
 
     pub fn confirm(&self, console: &Arc<Console>) -> Result<bool> {
-        let reply = console.prompt(&format!("{} [y/N]: ", self.message), false)?;
+        let reply = match console.prompt(&format!("{} [y/N]: ", self.message), false) {
+            Err(Error::TerminalRequired) => return Err(Error::ConfirmRequired),
+            result => result?,
+        };
         Ok(reply.is_some_and(|r| matches!(r.to_lowercase().as_str(), "y" | "yes")))
     }
 }
@@ -22,7 +25,6 @@ impl ConfirmDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::Error;
     use crate::platform::SystemMock;
 
     #[test]
@@ -61,6 +63,6 @@ mod tests {
     fn test_confirm_fails_without_a_terminal() {
         let console = &Console::new(Arc::new(SystemMock::new()));
         let result = ConfirmDialog::new("Proceed?").confirm(console);
-        assert!(matches!(result, Err(Error::TerminalRequired)));
+        assert!(matches!(result, Err(Error::ConfirmRequired)));
     }
 }

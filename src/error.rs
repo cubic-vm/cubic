@@ -19,6 +19,7 @@ pub enum FsOperation {
     WriteFile,
     RemoveFile,
     LockFile,
+    CreateSocket,
 }
 
 impl fmt::Display for FsOperation {
@@ -29,7 +30,7 @@ impl fmt::Display for FsOperation {
             match self {
                 FsOperation::CreateDir => "create directory",
                 FsOperation::ReadMetadata => "read metadata of",
-                FsOperation::RemoveDir => "remove directory",
+                FsOperation::RemoveDir => "delete directory",
                 FsOperation::ReadDir => "read directory",
                 FsOperation::CreateFile => "create file",
                 FsOperation::OpenFile => "open file",
@@ -37,6 +38,7 @@ impl fmt::Display for FsOperation {
                 FsOperation::WriteFile => "write file",
                 FsOperation::RemoveFile => "delete file",
                 FsOperation::LockFile => "lock file",
+                FsOperation::CreateSocket => "create socket",
             }
         )
     }
@@ -44,18 +46,19 @@ impl fmt::Display for FsOperation {
 
 #[derive(Error, Debug)]
 pub enum Error {
-    #[error("'{0}' does not exist")]
-    NotFound(String),
-
     // Instances
-    #[error("Config of instance '{name}' is invalid.\n\n{source}")]
-    InvalidInstanceConfig {
+    #[error("VM instance '{0}' does not exist. Run `cubic instances` to list them.")]
+    InstanceNotFound(String),
+
+    #[error("Cannot load config of VM instance '{name}' ({}).\n\n{source}", path.display())]
+    LoadInstanceConfigFailed {
         name: String,
+        path: PathBuf,
         #[source]
         source: Box<dyn std::error::Error + Send + Sync>,
     },
 
-    #[error("No instance name was given.\n\nProvide at least one instance name.")]
+    #[error("No VM instance name was given.\n\nProvide at least one VM instance name.")]
     MissingInstanceName,
 
     // Templates
@@ -66,56 +69,80 @@ pub enum Error {
     MissingTemplateVersion,
 
     #[error(
-        "Template version '{0}' is not supported by this version of cubic.\n\nPlease upgrade cubic or set a supported template version (1)."
+        "Template version '{0}' is not supported by this version of cubic.\n\nUpgrade cubic or use a supported template version (1)."
     )]
     UnsupportedTemplateVersion(u32),
 
     #[error(
-        "Instance name '{0}' is already taken.\n\nOptions:\n  - Choose a different name\n  - Connect to existing instance: `cubic sh {0}`"
+        "VM instance name '{0}' is already taken.\n\nOptions:\n  - Choose a different name\n  - Connect to the existing VM instance: `cubic sh {0}`"
     )]
     InstanceAlreadyExists(String),
 
     #[error(
-        "Instance '{0}' must be stopped to proceed.\n\nRun `cubic stop --wait {0}` to stop it now."
+        "VM instance '{0}' must be stopped to proceed.\n\nRun `cubic stop --wait {0}` to stop it now."
     )]
     InstanceNotStopped(String),
 
-    #[error("Instance '{0}' is not running")]
+    #[error("VM instance '{0}' is not running")]
     InstanceNotRunning(String),
 
-    #[error("VM instance '{0}' needs a restart for this feature. Run 'cubic restart {0}'.")]
+    #[error("VM instance '{0}' needs a restart for this feature. Run `cubic restart {0}`.")]
     InstanceNeedsRestart(String),
 
-    #[error("Request to the VM instance failed: {0}")]
-    VmRequestFailed(String),
+    #[error("Request to VM instance '{0}' failed ({1})")]
+    VmRequestFailed(String, String),
+
+    #[error("VM instance '{0}' sent an invalid reply ({1})")]
+    VmInvalidReply(String, String),
+
+    #[error("VM instance '{0}' did not respond in time")]
+    VmRequestTimeout(String),
 
     #[error(
-        "Timed out waiting for the console of instance '{0}'.\n\nTroubleshoot:\n  - Check that the instance is running: `cubic instances`\n  - Run with --verbose to see the QEMU command\n  - Try again; the system may be under load\n"
+        "Timed out waiting for the console of VM instance '{0}'.\n\nTroubleshoot:\n  - Check that the VM instance is running: `cubic instances`\n  - Run with --verbose to see the QEMU command\n  - Try again, the system may be under load"
     )]
     ConsoleTimeout(String),
 
     #[error(
-        "Not enough free CPUs or memory to start instance '{0}'.\n\nTroubleshoot:\n  - Free up resources by stopping other instances or processes\n  - Reduce the instance size: `cubic modify {0} --cpus <n> --memory <size>`\n  - Accept the proposed smaller size by running with --yes\n"
+        "Not enough free CPUs or memory to start VM instance '{0}'.\n\nTroubleshoot:\n  - Free up resources by stopping other VM instances or processes\n  - Reduce the VM instance size: `cubic modify {0} --cpus <n> --memory <size>`\n  - Accept the proposed smaller size by running with --yes"
     )]
     NotEnoughHostResources(String),
 
-    #[error("Cannot shrink the disk of the instance '{0}'")]
+    #[error("Cannot shrink the disk of VM instance '{0}'. Disks can only grow.")]
     CannotShrinkDisk(String),
 
-    #[error("Cannot show the snapshot '{0}'")]
+    #[error(
+        "Snapshot '{0}' does not exist. Run `cubic show {instance}` to list them.",
+        instance = .0.split('/').next().unwrap_or_default()
+    )]
+    SnapshotNotFound(String),
+
+    #[error(
+        "Cannot show snapshot '{0}'. Run `cubic show {instance}` to see its snapshots.",
+        instance = .0.split('/').next().unwrap_or_default()
+    )]
     CannotShowSnapshot(String),
 
-    #[error("Instance '{0}' already has a snapshot '{1}'")]
+    #[error("VM instance '{0}' already has a snapshot '{1}'")]
     SnapshotAlreadyExists(String, String),
 
     #[error(
-        "Hardware acceleration needs a guest arch equal to the host arch.\n\nInstance '{0}' is {1} and this host is {2}.\n\nRun it with `--accel off` to use software emulation."
+        "Hardware acceleration needs a guest arch equal to the host arch.\n\nVM instance '{0}' is {1} and this host is {2}.\n\nRun it with `--accel off` to use software emulation."
     )]
     ArchMismatch(String, Arch, Arch),
 
     // Images
-    #[error("Verification of image failed")]
-    InvalidChecksum,
+    #[error("Image '{0}' does not exist. Run `cubic images` to list them.")]
+    ImageNotFound(String),
+
+    #[error("Image '{0}' is not cached. Run `cubic images` to see which are.")]
+    ImageNotCached(String),
+
+    #[error("No checksum found for image '{0}'.\n\nChecksum file: {1}")]
+    ChecksumNotFound(String, String),
+
+    #[error("Checksum of image '{0}' does not match.\n\nThe download may be corrupt. Try again.")]
+    ChecksumMismatch(String),
 
     #[error("No image found in '{0}'")]
     NoImageFound(String),
@@ -127,44 +154,37 @@ pub enum Error {
     #[error("{}", format_qemu_not_found_help())]
     QemuNotFound,
 
-    #[error("Failed to start instance '{0}'. Run 'cubic log {0}' for details.")]
+    #[error("Failed to start VM instance '{0}'. Run `cubic log {0}` for details.")]
     StartFailed(String),
 
     #[error("System command '{0}' was not found on PATH")]
     SystemCommandNotFound(String),
 
-    #[error(
-        "Failed to execute a system command.
+    // Holds the program, the full command line and the reason
+    #[error("'{0}' failed\n\n{reason}", reason = .2.trim())]
+    SystemCommandFailed(String, String, String),
 
-Command:
+    #[error("'{0}' did not finish in time")]
+    SystemCommandTimeout(String),
 
-{0}
+    #[error("Cannot change port forward rule {1} on VM instance '{0}' ({2})")]
+    PortForwardFailed(String, String, String),
 
-Error:
-
-{1}
-
-Troubleshoot:
-  - Run the command again with --verbose to see the full QEMU command line
-  - Check the QEMU version with `qemu-system-x86_64 --version`
-
-  - Report error at https://github.com/cubic-vm/cubic/issues
-"
-    )]
-    SystemCommandFailed(String, String),
-
-    #[error("Failed to apply port forwarding rule on the running instance: {0}")]
-    HostfwdCommandFailed(String),
-
-    #[error("Could not detect shell")]
+    #[error("Cannot detect your shell. Name it instead, for example `cubic completions bash`.")]
     CouldNotDetectShell,
 
     #[error("An interactive terminal is required to answer the prompt")]
     TerminalRequired,
 
-    #[error(
-        "Environment variable '{0}' is not set.\n\nTemporary (current session):\n  - Linux/macOS: export {0}=value\n  - Windows (PowerShell): $env:{0} = \"value\"\n  - Windows (CMD): set {0}=value\n\nPermanent: Add to your shell profile or Windows Environment Variables settings."
-    )]
+    #[error("An interactive terminal is required to confirm. Use --yes to answer it in advance.")]
+    ConfirmRequired,
+
+    #[cfg(unix)]
+    #[error("Environment variable '{0}' is not set.\n\nSet it with `export {0}=<path>`.")]
+    UnsetEnvVar(String),
+
+    #[cfg(windows)]
+    #[error("Environment variable '{0}' is not set.\n\nSet it with `$env:{0} = \"<path>\"`.")]
     UnsetEnvVar(String),
 
     // File system
@@ -196,34 +216,41 @@ Troubleshoot:
     InvalidPath(String),
 
     // Fallback. Anything that knows a path or a port reports that instead.
-    #[error("IO Error: {0}")]
+    #[error("(io) {0}")]
     Io(#[from] io::Error),
 
     // Network and SSH
     #[error("Cannot connect to port {0} ({1})")]
     ConnectionFailed(u16, #[source] io::Error),
 
-    #[error(
-        "No available port found.\n\nAll ports are currently in use. Stop unused processes and try again."
-    )]
-    NoPortAvailable,
+    #[error("Cannot reserve a free local port for SSH ({0})")]
+    PortReservationFailed(#[source] io::Error),
 
-    #[error("Connection to instance '{0}' failed")]
-    SshConnectionFailed(String),
+    #[error("Cannot connect to VM instance '{0}' ({1})\n\nSee `cubic log {0}` for details.")]
+    SshConnectionFailed(String, String),
 
-    #[error("Authentication on instance '{0}' failed")]
-    SshAuthFailed(String),
+    #[error("VM instance '{0}' is not ready for SSH yet")]
+    SshPortNotReady(String),
 
-    #[error("Authentication on instance '{0}' was cancelled")]
+    #[error("Lost the connection to VM instance '{0}'.\n\nSee `cubic log {0}` for details.")]
+    SshConnectionLost(String),
+
+    #[error("Authentication on VM instance '{0}' was cancelled")]
     SshAuthCancelled(String),
 
-    #[error("The new SSH host key of instance '{0}' was not trusted")]
+    #[error("The new SSH host key of VM instance '{0}' was not trusted")]
     SshHostKeyRejected(String),
 
-    #[error("SSH Error: {0}")]
+    #[error("Cannot read SSH key '{path}' ({1})", path = .0.display())]
+    ReadSshKey(PathBuf, #[source] russh::keys::ssh_key::Error),
+
+    #[error("Cannot generate SSH key '{path}' ({1})", path = .0.display())]
+    GenerateSshKey(PathBuf, #[source] russh::keys::ssh_key::Error),
+
+    #[error("(ssh) {0}")]
     Ssh(#[from] russh::keys::ssh_key::Error),
 
-    #[error("Cannot {operation} '{path}' on the instance ({source})")]
+    #[error("Cannot {operation} '{path}' on the VM instance ({source})")]
     Sftp {
         operation: FsOperation,
         path: String,
@@ -231,35 +258,33 @@ Troubleshoot:
         source: russh_sftp::client::error::Error,
     },
 
-    #[error("Cannot open an SFTP session on instance '{instance}' ({source})")]
+    #[error("Cannot open an SFTP session on VM instance '{instance}' ({source})")]
     SftpSession {
         instance: String,
         #[source]
         source: Box<dyn std::error::Error + Send + Sync>,
     },
 
-    #[error("Web Error: {0}")]
+    #[error("(web) {0}")]
     Web(#[source] reqwest::Error),
 
-    #[error("Web Error: the server did not respond in time")]
+    #[error("The server did not respond in time. Check your network and try again.")]
     WebTimeout,
 
     // Parsing
-    #[error(
-        "CPU arch '{0}' is not supported.\n\nChoose a supported architecture: 'x86-64' or 'aarch64'"
-    )]
+    #[error("Arch '{0}' is not supported. Choose a supported arch: 'x86-64' or 'aarch64'.")]
     UnknownArch(String),
 
     #[error(
-        "Invalid username '{0}'.\n\nUsernames must start with a letter or underscore, followed by letters, numbers, underlines or dashes"
+        "Username must start with a letter or underscore and contain only letters, digits, underscores and dashes."
     )]
     InvalidUsername(String),
 
     // Serialization
-    #[error("JSON Error: {0}")]
+    #[error("(json) {0}")]
     SerdeJson(#[from] serde_json::Error),
 
-    #[error("TOML Error: {0}")]
+    #[error("(toml) {0}")]
     SerdeToml(#[from] toml::ser::Error),
 }
 
@@ -284,9 +309,14 @@ impl Error {
         }
     }
 
-    pub fn from_config(name: &str, source: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Error::InvalidInstanceConfig {
+    pub fn from_config(
+        name: &str,
+        path: &Path,
+        source: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Error::LoadInstanceConfigFailed {
             name: name.to_string(),
+            path: path.to_path_buf(),
             source: Box::new(source),
         }
     }
@@ -337,7 +367,6 @@ Install QEMU and its UEFI firmware:
 {install}
 
 Or set CUBIC_QEMU_DIR to the directory that contains your QEMU install
-(CUBIC_QEMU_FW_AMD64 / CUBIC_QEMU_FW_ARM64 override just the UEFI firmware path).
-"
+(CUBIC_QEMU_FW_AMD64 / CUBIC_QEMU_FW_ARM64 override just the UEFI firmware path)."
     )
 }

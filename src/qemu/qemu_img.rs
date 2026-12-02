@@ -310,6 +310,7 @@ mod tests {
         assert!(matches!(
             QemuImg::map_error(Error::SystemCommandFailed(
                 "cmd".to_string(),
+                "cmd".to_string(),
                 "boom".to_string()
             )),
             Error::SystemCommandFailed(..)

@@ -71,7 +71,7 @@ impl NetworkMock {
     fn bind(&mut self) -> Result<u16> {
         let port = (FIRST_FREE_PORT..=u16::MAX)
             .find(|port| self.find(*port).is_none())
-            .ok_or(Error::NoPortAvailable)?;
+            .ok_or_else(|| Error::PortReservationFailed(std::io::ErrorKind::AddrInUse.into()))?;
         self.add(port, PortState::Bound);
         Ok(port)
     }
