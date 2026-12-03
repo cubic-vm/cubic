@@ -126,6 +126,25 @@ vulnerabilities:
       in: 0.27.2
       note: Updated rustix from 1.1.5 to 1.1.6
 
+  - id: RUSTSEC-2026-0620
+    description: |-
+      Scalar multiplication on the AVX-512 backend of curve25519-dalek can
+      return wrong results for attacker-chosen points.
+    releases: []
+    packages: ["pkg:cargo/curve25519-dalek@5.0.0"]
+    reports:
+      - reporter: cargo-audit
+    analysis: |-
+      Cubic builds for generic x86_64 targets without AVX-512 target
+      features, so curve25519-dalek never selects the AVX-512 backend.
+      The worst case on such a build would be a rejected SSH host key
+      signature.
+    verdict: not affected
+    justification: vulnerable code not present
+    resolution:
+      in: 0.27.2
+      note: Updated curve25519-dalek from 5.0.0 to 5.1.0
+
   - id: RUSTSEC-2026-0543
     description: The chrono crate is unmaintained.
     releases: []
