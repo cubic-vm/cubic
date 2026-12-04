@@ -48,6 +48,8 @@ Files in an Instance Directory
      - Disk image in ``qcow2`` format, including its snapshots.
    * - ``ssh_client_key``
      - Private SSH key of the VM instance.
+   * - ``ssh_host_key``
+     - Private SSH host key of the guest.
    * - ``cloud-init.iso``
      - Seed image cloud-init reads on the first boot. Its content is listed in
        :ref:`guest config`.

@@ -64,8 +64,8 @@ Fields
      - Cuts the guest off the network.
    * - ``ssh_host_key``
      - public key
-     - SSH host key of the guest. Cubic pins it on the first connect and asks
-       before it accepts a different key later.
+     - SSH host key of the guest. Cubic generates it with the VM instance and
+       asks before it accepts a different key.
 
 ``arch``, ``user``, ``cpus``, ``mem``, ``disk_capacity`` and ``ssh_port`` are
 always written. The rest is left out while it is unset.

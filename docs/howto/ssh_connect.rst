@@ -60,8 +60,7 @@ fingerprint:
     Are you sure you want to continue connecting (yes/no/[fingerprint])?
 
 Compare it with the ``SSH Host Key`` line of ``cubic show --all`` and answer
-``yes`` once both match. Cubic learns the key of a guest at its own first login,
-so run ``cubic sh demo`` once when that line is missing.
+``yes`` once both match.
 
 Your client stores the answer under ``[localhost]:<port>``. Ports come back into
 use, so a later VM instance on the same port makes the client report a changed

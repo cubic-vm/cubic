@@ -83,6 +83,10 @@ impl Environment {
         self.get_instance_dir2(instance).join("ssh_client_key")
     }
 
+    pub fn get_ssh_host_key_file(&self, instance: &str) -> PathBuf {
+        self.get_instance_dir2(instance).join("ssh_host_key")
+    }
+
     pub fn get_home_ssh_private_key_paths(&self, system: &dyn System) -> Vec<PathBuf> {
         let mut private_keys = Vec::new();
 
@@ -136,6 +140,10 @@ mod tests {
         assert_eq!(
             env.get_ssh_private_key_file("mymachine"),
             join_all("/data/cubic", &["machines", "mymachine", "ssh_client_key"])
+        );
+        assert_eq!(
+            env.get_ssh_host_key_file("mymachine"),
+            join_all("/data/cubic", &["machines", "mymachine", "ssh_host_key"])
         );
         assert_eq!(
             env.get_instance_dir(),

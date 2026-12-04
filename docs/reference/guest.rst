@@ -70,9 +70,8 @@ System Settings
    * - ``resize_rootfs``
      - ``noblock``. The root filesystem grows to the disk size in the
        background, so the first boot is not held up by it.
-   * - ``ssh_genkeytypes``
-     - ``ed25519``. The guest generates one host key type. Cubic pins that key
-       on the first connect, see :ref:`instance file`.
+   * - ``ssh_keys``
+     - The ``ed25519`` host key Cubic pins, see :ref:`instance file`.
    * - ``timezone``
      - Time zone of the host at the time the VM instance is created. ``UTC``
        when the host does not report one.

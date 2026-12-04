@@ -57,9 +57,6 @@ impl Command for CloneCommand {
         let mut target = source.clone();
         target.name = self.new_name.to_string();
         target.ssh_port = context.get_system().bind_port()?;
-        // The clone gets its own cloud-init seed, so the guest generates new
-        // host keys on the first boot.
-        target.ssh_host_key = None;
 
         // Create VM instance
         // The copied image keeps the size of the source
@@ -76,6 +73,7 @@ mod tests {
     use crate::commands::ContextBuilder;
     use crate::models::{Environment, Instance};
     use crate::platform::SystemMock;
+    use crate::ssh::SshKeyGenerator;
     use std::str::FromStr;
 
     #[tokio::test]
@@ -130,7 +128,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_clone_drops_the_host_key_of_the_source() {
+    async fn test_clone_pins_a_new_host_key() {
         let env = Environment::default();
         let source_image = env.get_instance_image_file("test");
         let target_image = env.get_instance_image_file("test2.tmp");
@@ -139,6 +137,7 @@ mod tests {
             .add_file(source_image, b"qcow2 image")
             .add_command_output(&resize, b"");
         let builder = ContextBuilder::new(system);
+        let system = Arc::clone(builder.get_system());
         builder.add_instances(vec![Instance {
             name: "test".to_string(),
             ssh_host_key: Some("ssh-ed25519 AAAA".to_string()),
@@ -155,6 +154,9 @@ mod tests {
         .unwrap();
 
         let clone = LoadInstanceAction::new().read(&context, "test2").unwrap();
-        assert_eq!(clone.ssh_host_key, None);
+        let host_key = SshKeyGenerator::new()
+            .generate_public_key(system.as_ref(), &env.get_ssh_host_key_file("test2"))
+            .unwrap();
+        assert_eq!(clone.ssh_host_key, Some(host_key));
     }
 }
