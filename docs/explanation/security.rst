@@ -115,8 +115,8 @@ of the guest, and that prompt accepts only a password, so it stays closed until
 you set one from an SSH session. Set a password while SSH works if you want the
 console available as a way in later. See :ref:`console login` for the steps.
 
-Cubic also remembers the host key of each guest. The first connection stores the
-key the guest presents in the machine's ``instance.toml`` file, and every later
+Cubic also pins the host key of each guest. It generates the key with the VM
+instance and stores it in the machine's ``instance.toml`` file, and every
 connection compares against it, the same idea as a known hosts file kept per
 machine.
 

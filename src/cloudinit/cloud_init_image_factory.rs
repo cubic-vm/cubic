@@ -29,10 +29,20 @@ impl CloudInitImageFactory {
             .and_then(|key| key.ok())
             .unwrap_or_default();
 
+        // Instances created before host key generation have none
+        let host_key_path = env.get_ssh_host_key_file(&instance.name);
+        let host_key = if system.exists_path(&host_key_path) {
+            let private_key = system.read_file_to_string(&host_key_path)?;
+            let public_key = SshKeyGenerator::new().generate_public_key(system, &host_key_path)?;
+            Some((private_key, public_key))
+        } else {
+            None
+        };
+
         // Generate Cloud Init files
         let meta_data = MetaDataFactory.create(&instance.name);
         let timezone = system.get_timezone_name().unwrap_or_default();
-        let user_data = UserDataFactory.create(instance, &pubkey, &timezone);
+        let user_data = UserDataFactory.create(instance, &pubkey, host_key.as_ref(), &timezone);
 
         // Generate ISO file
         let files = [
@@ -68,29 +78,27 @@ mod tests {
     }
 
     #[test]
-    fn test_create_embeds_the_public_key_of_the_instance() {
+    fn test_create_embeds_the_keys_of_the_instance() {
         let system = SystemMock::new();
         let env = build_env();
-        let key_path = env.get_ssh_private_key_file("test");
-        SshKeyGenerator::new()
-            .generate_key(&system, &key_path)
-            .unwrap();
+        let generator = SshKeyGenerator::new();
+        let client_key = env.get_ssh_private_key_file("test");
+        let host_key = env.get_ssh_host_key_file("test");
+        generator.generate_key(&system, &client_key).unwrap();
+        generator.generate_key(&system, &host_key).unwrap();
 
         CloudInitImageFactory
             .create(&system, &env, &build_instance())
             .unwrap();
 
-        let pubkey = SshKeyGenerator::new()
-            .generate_public_key(&system, &key_path)
-            .unwrap();
         let image = system
             .get_written_file(env.get_cloud_init_file("test"))
             .unwrap();
-        assert!(
-            image
-                .windows(pubkey.len())
-                .any(|window| window == pubkey.as_bytes())
-        );
+        let image = String::from_utf8_lossy(&image);
+        let client_pubkey = generator.generate_public_key(&system, &client_key).unwrap();
+        let host_pubkey = generator.generate_public_key(&system, &host_key).unwrap();
+        assert!(image.contains(&format!("ssh_authorized_keys: [{client_pubkey}]")));
+        assert!(image.contains(&format!("ed25519_public: {host_pubkey}\n")));
     }
 
     #[test]

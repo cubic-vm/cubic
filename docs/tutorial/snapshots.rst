@@ -19,9 +19,6 @@ Create the VM Instance
     alice@demo:~$ exit
     logout
 
-The first boot creates the SSH host key of the guest. Snapshot after it, so a
-restore keeps the key Cubic already knows.
-
 Take the Snapshot
 -----------------
 
