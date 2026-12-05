@@ -157,6 +157,7 @@
       font-weight: 600;
       color: var(--fg);
     }
+    .store-link + .store-link { margin-left: 1.5em; }
     .cmd { position: relative; }
     pre {
       margin: 0;
@@ -246,7 +247,7 @@
         <h2>Try Cubic</h2>
         <div class="tabs" role="tablist" aria-label="Installation instructions">
           <button class="tab" id="tab-ubuntu" role="tab" aria-selected="true" aria-controls="panel-ubuntu" type="button">Ubuntu</button>
-          <button class="tab" id="tab-macos" role="tab" aria-selected="false" aria-controls="panel-macos" type="button">macOS</button>
+          <button class="tab" id="tab-macos" role="tab" aria-selected="false" aria-controls="panel-macos" type="button">Homebrew</button>
           <button class="tab" id="tab-windows" role="tab" aria-selected="false" aria-controls="panel-windows" type="button">Windows</button>
           <button class="tab" id="tab-cargo" role="tab" aria-selected="false" aria-controls="panel-cargo" type="button">Cargo</button>
         </div>
@@ -273,9 +274,11 @@
         </div>
         <div class="panel" id="panel-cargo" role="tabpanel" aria-labelledby="tab-cargo" hidden>
           <div class="cmd">
-            <pre><code>cargo install cubic</code></pre>
+            <pre><code>rustup default stable
+cargo install --locked cubic</code></pre>
             <button class="copy" type="button" aria-label="Copy command">Copy</button>
           </div>
+          <a class="store-link" href="https://rustup.rs" target="_blank" rel="noopener">Install rustup first</a>
           <a class="store-link" href="https://crates.io/crates/cubic" target="_blank" rel="noopener">View on crates.io</a>
         </div>
       </section>
