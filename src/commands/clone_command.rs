@@ -73,7 +73,7 @@ mod tests {
     use crate::commands::ContextBuilder;
     use crate::models::{Environment, Instance};
     use crate::platform::SystemMock;
-    use crate::ssh::SshKeyGenerator;
+    use crate::ssh::{SshKeyGenerator, TestKeys};
     use std::str::FromStr;
 
     #[tokio::test]
@@ -140,7 +140,7 @@ mod tests {
         let system = Arc::clone(builder.get_system());
         builder.add_instances(vec![Instance {
             name: "test".to_string(),
-            ssh_host_key: Some("ssh-ed25519 AAAA".to_string()),
+            ssh_host_key: Some(TestKeys::build_public_key(1)),
             ..Instance::default()
         }]);
         let context = builder.build();
@@ -155,8 +155,8 @@ mod tests {
 
         let clone = LoadInstanceAction::new().read(&context, "test2").unwrap();
         let host_key = SshKeyGenerator::new()
-            .generate_public_key(system.as_ref(), &env.get_ssh_host_key_file("test2"))
+            .read_key(system.as_ref(), &env.get_ssh_host_key_file("test2"))
             .unwrap();
-        assert_eq!(clone.ssh_host_key, Some(host_key));
+        assert_eq!(clone.ssh_host_key.as_ref(), Some(host_key.public_key()));
     }
 }

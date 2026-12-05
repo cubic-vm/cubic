@@ -62,9 +62,7 @@ impl CreateInstanceAction {
         // Create SSH keys, the host key is pinned before the guest ever boots
         let generator = SshKeyGenerator::new();
         generator.generate_key(system, &env.get_ssh_private_key_file(tmp_name))?;
-        let host_key_path = env.get_ssh_host_key_file(tmp_name);
-        generator.generate_key(system, &host_key_path)?;
-        let host_key = generator.generate_public_key(system, &host_key_path)?;
+        let host_key = generator.generate_key(system, &env.get_ssh_host_key_file(tmp_name))?;
 
         // Create virtual machine instance image file
         if auto_remove {
@@ -85,7 +83,7 @@ impl CreateInstanceAction {
         ModifyInstanceAction::new().run(context, &mut instance, |instance| {
             instance.auto_remove = auto_remove;
             instance.first_boot = true;
-            instance.ssh_host_key = Some(host_key);
+            instance.ssh_host_key = Some(host_key.public_key().clone());
         })
     }
 }
