@@ -16,14 +16,14 @@ use hardware acceleration. The package is on the `Snap Store`_.
 
 .. _Snap Store: https://snapcraft.io/cubic
 
-macOS (Homebrew)
-----------------
+macOS and Linux (Homebrew)
+--------------------------
 
 .. code-block::
 
     brew install cubic-vm/cubic/cubic
 
-The formula lives in the `Homebrew tap`_ and also installs on Linux.
+The formula lives in the `Homebrew tap`_ and installs QEMU as a dependency.
 
 .. _Homebrew tap: https://github.com/cubic-vm/homebrew-cubic
 
@@ -59,14 +59,17 @@ package manager:
     # Windows
     winget install SoftwareFreedomConservancy.QEMU
 
-Install the `Rust toolchain`_ and then build Cubic:
+Install rustup with your package manager or from the `rustup website`_ to get
+a current Rust toolchain. Then build Cubic:
 
 .. code-block::
 
-    rustup toolchain install stable
-    cargo install cubic
+    rustup default stable
+    cargo install --locked cubic
 
-.. _Rust toolchain: https://rustup.rs
+The ``--locked`` flag builds with the same dependency versions as the release.
+
+.. _rustup website: https://rustup.rs
 
 Add the Cargo bin directory to your ``PATH`` on Linux:
 

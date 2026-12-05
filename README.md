@@ -25,7 +25,7 @@ instructions.
 sudo snap install cubic && sudo snap connect cubic:kvm
 ```
 
-**macOS**
+**macOS and Linux (Homebrew)**
 ```
 brew install cubic-vm/cubic/cubic
 ```
@@ -36,8 +36,12 @@ winget install cubic-vm.cubic
 ```
 
 **Cargo**
+
+Install rustup with your package manager or from
+[rustup.rs](https://rustup.rs). Then install Cubic:
 ```
-cargo install cubic
+rustup default stable
+cargo install --locked cubic
 ```
 
 Then create your first VM instance with `cubic run -i ubuntu`.
@@ -105,6 +109,20 @@ Contributions are very welcome. You can help in many ways:
 - Ask a question or share an idea in the [discussions](https://github.com/cubic-vm/cubic/discussions)
 - Fix or improve the documentation, see [CONTRIBUTING.md](CONTRIBUTING.md)
 - Send a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md)
+
+## Build from Source
+
+Install QEMU as described in the
+[install guide](https://cubic-vm.org/docs/howto/install.html) and rustup with
+your package manager or from [rustup.rs](https://rustup.rs). Then build Cubic:
+```
+rustup default stable
+git clone https://github.com/cubic-vm/cubic.git
+cd cubic/
+cargo build --locked --release
+```
+
+The binary is written to `target/release/cubic` (`cubic.exe` on Windows).
 
 ## License
 
