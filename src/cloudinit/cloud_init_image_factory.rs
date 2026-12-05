@@ -4,6 +4,7 @@ use crate::error::Result;
 use crate::models::{Environment, Instance};
 use crate::platform::System;
 use crate::ssh::SshKeyGenerator;
+use russh::keys::ssh_key::PrivateKey;
 
 #[derive(Default)]
 pub struct CloudInitImageFactory;
@@ -21,20 +22,17 @@ impl CloudInitImageFactory {
             return Ok(());
         }
 
-        // Generate SSH public key
-        let privatekey = env.get_ssh_private_key_file(&instance.name);
-        let pubkey = system
-            .exists_path(&privatekey)
-            .then(|| SshKeyGenerator::new().generate_public_key(system, &privatekey))
-            .and_then(|key| key.ok())
-            .unwrap_or_default();
+        let generator = SshKeyGenerator::new();
+        let client_key_path = env.get_ssh_private_key_file(&instance.name);
+        let client_key = system
+            .exists_path(&client_key_path)
+            .then(|| generator.read_key(system, &client_key_path))
+            .and_then(|key| key.ok());
 
         // Instances created before host key generation have none
         let host_key_path = env.get_ssh_host_key_file(&instance.name);
         let host_key = if system.exists_path(&host_key_path) {
-            let private_key = system.read_file_to_string(&host_key_path)?;
-            let public_key = SshKeyGenerator::new().generate_public_key(system, &host_key_path)?;
-            Some((private_key, public_key))
+            Some(generator.read_key(system, &host_key_path)?)
         } else {
             None
         };
@@ -42,7 +40,9 @@ impl CloudInitImageFactory {
         // Generate Cloud Init files
         let meta_data = MetaDataFactory.create(&instance.name);
         let timezone = system.get_timezone_name().unwrap_or_default();
-        let user_data = UserDataFactory.create(instance, &pubkey, host_key.as_ref(), &timezone);
+        let client_key = client_key.as_ref().map(PrivateKey::public_key);
+        let host_key = host_key.as_ref();
+        let user_data = UserDataFactory.create(instance, client_key, host_key, &timezone)?;
 
         // Generate ISO file
         let files = [
@@ -60,6 +60,8 @@ mod tests {
     use super::*;
     use crate::models::UserName;
     use crate::platform::SystemMock;
+    use crate::ssh::TestKeys;
+    use russh::keys::ssh_key::LineEnding;
     use std::str::FromStr;
 
     fn build_env() -> Environment {
@@ -79,13 +81,14 @@ mod tests {
 
     #[test]
     fn test_create_embeds_the_keys_of_the_instance() {
-        let system = SystemMock::new();
         let env = build_env();
-        let generator = SshKeyGenerator::new();
-        let client_key = env.get_ssh_private_key_file("test");
-        let host_key = env.get_ssh_host_key_file("test");
-        generator.generate_key(&system, &client_key).unwrap();
-        generator.generate_key(&system, &host_key).unwrap();
+        let client_key = TestKeys::build_private_key(1);
+        let host_key = TestKeys::build_private_key(2);
+        let client_text = client_key.to_openssh(LineEnding::LF).unwrap();
+        let host_text = host_key.to_openssh(LineEnding::LF).unwrap();
+        let system = SystemMock::new()
+            .add_file(env.get_ssh_private_key_file("test"), client_text.as_bytes())
+            .add_file(env.get_ssh_host_key_file("test"), host_text.as_bytes());
 
         CloudInitImageFactory
             .create(&system, &env, &build_instance())
@@ -95,8 +98,8 @@ mod tests {
             .get_written_file(env.get_cloud_init_file("test"))
             .unwrap();
         let image = String::from_utf8_lossy(&image);
-        let client_pubkey = generator.generate_public_key(&system, &client_key).unwrap();
-        let host_pubkey = generator.generate_public_key(&system, &host_key).unwrap();
+        let client_pubkey = client_key.public_key().to_openssh().unwrap();
+        let host_pubkey = host_key.public_key().to_openssh().unwrap();
         assert!(image.contains(&format!("ssh_authorized_keys: [{client_pubkey}]")));
         assert!(image.contains(&format!("ed25519_public: {host_pubkey}\n")));
     }

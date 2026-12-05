@@ -30,16 +30,19 @@ impl TomlInstanceDeserializer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
+    use crate::ssh::TestKeys;
     use std::io::BufReader;
 
     #[test]
     fn test_deserialize_broken_file() {
-        let reader = &mut BufReader::new("cpus = ".as_bytes());
-        assert!(matches!(
-            TomlInstanceDeserializer::new().deserialize("test", Path::new("/instance.toml"), reader),
-            Err(Error::LoadInstanceConfigFailed { name, .. }) if name == "test"
-        ));
+        let broken_host_key = "cpus = 1\nmem = 1024\nssh_port = 2222\nssh_host_key = \"broken\"\n";
+        for config in ["cpus = ", broken_host_key] {
+            let reader = &mut BufReader::new(config.as_bytes());
+            assert!(matches!(
+                TomlInstanceDeserializer::new().deserialize("test", Path::new("/instance.toml"), reader),
+                Err(Error::LoadInstanceConfigFailed { name, .. }) if name == "test"
+            ));
+        }
     }
 
     #[test]
@@ -72,7 +75,8 @@ ssh_port = 14357
 
     #[test]
     fn test_deserialize_full_config() {
-        let reader = &mut BufReader::new(
+        let host_key = TestKeys::build_public_key(1);
+        let config = format!(
             r#"
 user = "tux"
 os = "debian:12"
@@ -83,10 +87,11 @@ ssh_port = 14357
 hostfwd = ["tcp:127.0.0.1:8000-:8000", "tcp:127.0.0.1:9000-:10000"]
 execute = "sudo apt update"
 isolate = true
-ssh_host_key = "ssh-ed25519 AAAA"
-"#
-            .as_bytes(),
+ssh_host_key = "{}"
+"#,
+            host_key.to_openssh().unwrap()
         );
+        let reader = &mut BufReader::new(config.as_bytes());
 
         let instance = TomlInstanceDeserializer::new()
             .deserialize("test", Path::new("/instance.toml"), reader)
@@ -107,7 +112,7 @@ ssh_host_key = "ssh-ed25519 AAAA"
         );
         assert_eq!(instance.execute, Some("sudo apt update".to_string()));
         assert!(instance.isolate);
-        assert_eq!(instance.ssh_host_key, Some("ssh-ed25519 AAAA".to_string()));
+        assert_eq!(instance.ssh_host_key, Some(host_key));
     }
 
     #[test]

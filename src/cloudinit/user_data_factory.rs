@@ -1,16 +1,21 @@
+use crate::error::Result;
 use crate::models::{Instance, TimezoneName};
+use russh::keys::ssh_key::{LineEnding, PrivateKey, PublicKey};
 
 pub struct UserDataFactory;
 
 impl UserDataFactory {
-    /// `host_key` holds the private and public host key of the guest.
     pub fn create(
         &self,
         instance: &Instance,
-        pubkey: &str,
-        host_key: Option<&(String, String)>,
+        client_key: Option<&PublicKey>,
+        host_key: Option<&PrivateKey>,
         timezone: &TimezoneName,
-    ) -> String {
+    ) -> Result<String> {
+        let pubkey = match client_key {
+            Some(key) => key.to_openssh()?,
+            None => String::new(),
+        };
         let user = &instance.user;
         let shell = instance.get_shell();
         let privilege_tool = match instance.get_privilege_tool() {
@@ -18,8 +23,10 @@ impl UserDataFactory {
             _ => "sudo: ALL=(ALL) NOPASSWD:ALL".to_string(),
         };
         let host_keys = match host_key {
-            Some((private_key, public_key)) => {
-                let private_key: String = private_key
+            Some(key) => {
+                let public_key = key.public_key().to_openssh()?;
+                let private_key: String = key
+                    .to_openssh(LineEnding::LF)?
                     .lines()
                     .map(|line| format!("    {line}\n"))
                     .collect();
@@ -35,7 +42,7 @@ impl UserDataFactory {
             None => "ssh_genkeytypes: [ed25519]\n".to_string(),
         };
 
-        format!(
+        Ok(format!(
             "\
             #cloud-config\n\
             users:\n\
@@ -51,7 +58,7 @@ impl UserDataFactory {
             write_files:\n\
             \u{20}\u{20}- path: /etc/ssh/sshd_config.d/10-cubic.conf\n\
             \u{20}\u{20}\u{20}\u{20}content: \"AcceptEnv *\\n\"\n"
-        )
+        ))
     }
 }
 
@@ -59,6 +66,7 @@ impl UserDataFactory {
 mod tests {
     pub use super::*;
     use crate::models::UserName;
+    use crate::ssh::TestKeys;
     use std::str::FromStr;
 
     fn build_instance(os: Option<&str>) -> Instance {
@@ -76,18 +84,31 @@ mod tests {
     #[test]
     fn test_write_user_data() {
         let instance = build_instance(None);
-        let host_key = (
-            "-----BEGIN KEY-----\nb3Bl\n".to_string(),
-            "ssh-ed25519 AAAA".to_string(),
-        );
-        let actual =
-            UserDataFactory.create(&instance, "pubkey", Some(&host_key), &build_timezone());
-        let expected = r#"#cloud-config
+        let client_key = TestKeys::build_public_key(2);
+        let host_key = TestKeys::build_private_key(1);
+        let actual = UserDataFactory
+            .create(
+                &instance,
+                Some(&client_key),
+                Some(&host_key),
+                &build_timezone(),
+            )
+            .unwrap();
+        let client_text = client_key.to_openssh().unwrap();
+        let host_text = host_key.public_key().to_openssh().unwrap();
+        let private_text: String = host_key
+            .to_openssh(LineEnding::LF)
+            .unwrap()
+            .lines()
+            .map(|line| format!("    {line}\n"))
+            .collect();
+        let expected = format!(
+            r#"#cloud-config
 users:
   - name: tux
     lock_passwd: false
     hashed_passwd: "*"
-    ssh_authorized_keys: [pubkey]
+    ssh_authorized_keys: [{client_text}]
     shell: /bin/bash
     sudo: ALL=(ALL) NOPASSWD:ALL
 resize_rootfs: noblock
@@ -95,14 +116,13 @@ ssh_deletekeys: true
 ssh_genkeytypes: []
 ssh_keys:
   ed25519_private: |
-    -----BEGIN KEY-----
-    b3Bl
-  ed25519_public: ssh-ed25519 AAAA
+{private_text}  ed25519_public: {host_text}
 timezone: Region/City
 write_files:
   - path: /etc/ssh/sshd_config.d/10-cubic.conf
     content: "AcceptEnv *\n"
-"#;
+"#
+        );
         assert_eq!(
             actual, expected,
             "\nActual: {actual}\nExpected: {expected}\n"
@@ -112,13 +132,18 @@ write_files:
     #[test]
     fn test_write_user_data_for_alpine() {
         let instance = build_instance(Some("alpine:3.22"));
-        let actual = UserDataFactory.create(&instance, "pubkey", None, &build_timezone());
-        let expected = r#"#cloud-config
+        let client_key = TestKeys::build_public_key(2);
+        let actual = UserDataFactory
+            .create(&instance, Some(&client_key), None, &build_timezone())
+            .unwrap();
+        let client_text = client_key.to_openssh().unwrap();
+        let expected = format!(
+            r#"#cloud-config
 users:
   - name: tux
     lock_passwd: false
     hashed_passwd: "*"
-    ssh_authorized_keys: [pubkey]
+    ssh_authorized_keys: [{client_text}]
     shell: /bin/ash
     doas: [permit nopass tux]
 resize_rootfs: noblock
@@ -127,7 +152,8 @@ timezone: Region/City
 write_files:
   - path: /etc/ssh/sshd_config.d/10-cubic.conf
     content: "AcceptEnv *\n"
-"#;
+"#
+        );
         assert_eq!(
             actual, expected,
             "\nActual: {actual}\nExpected: {expected}\n"

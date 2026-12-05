@@ -13,22 +13,20 @@ impl SshKeyGenerator {
         Self
     }
 
-    pub fn generate_key(&self, system: &dyn FileSystem, private_key_path: &Path) -> Result<()> {
+    pub fn generate_key(&self, system: &dyn FileSystem, path: &Path) -> Result<PrivateKey> {
         let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519)
-            .and_then(|key| key.to_openssh(LineEnding::LF))
-            .map_err(|error| Error::GenerateSshKey(private_key_path.to_path_buf(), error))?;
+            .map_err(|error| Error::GenerateSshKey(path.to_path_buf(), error))?;
+        let text = key
+            .to_openssh(LineEnding::LF)
+            .map_err(|error| Error::GenerateSshKey(path.to_path_buf(), error))?;
 
-        system.write_file(private_key_path, key.as_bytes())
+        system.write_file(path, text.as_bytes())?;
+        Ok(key)
     }
 
-    pub fn generate_public_key(
-        &self,
-        system: &dyn FileSystem,
-        private_key_path: &Path,
-    ) -> Result<String> {
-        PrivateKey::read_openssh(&mut system.open_file(private_key_path)?)
-            .and_then(|key| key.public_key().to_openssh())
-            .map_err(|error| Error::ReadSshKey(private_key_path.to_path_buf(), error))
+    pub fn read_key(&self, system: &dyn FileSystem, path: &Path) -> Result<PrivateKey> {
+        PrivateKey::read_openssh(&mut system.open_file(path)?)
+            .map_err(|error| Error::ReadSshKey(path.to_path_buf(), error))
     }
 }
 
@@ -38,25 +36,13 @@ mod tests {
     use crate::platform::SystemMock;
 
     #[test]
-    fn test_generate_key_then_generate_public_key_round_trips() {
+    fn test_generate_key_then_read_key_round_trips() {
         let system = SystemMock::new();
         let generator = SshKeyGenerator::new();
         let path = Path::new("/data/machines/test/ssh_client_key");
 
-        generator.generate_key(&system, path).unwrap();
-        let pubkey = generator.generate_public_key(&system, path).unwrap();
+        let key = generator.generate_key(&system, path).unwrap();
 
-        assert!(pubkey.starts_with("ssh-ed25519 "));
-    }
-
-    #[test]
-    fn test_generate_public_key_fails_when_key_missing() {
-        let system = SystemMock::new();
-
-        assert!(
-            SshKeyGenerator::new()
-                .generate_public_key(&system, Path::new("/data/missing"))
-                .is_err()
-        );
+        assert_eq!(generator.read_key(&system, path).unwrap(), key);
     }
 }

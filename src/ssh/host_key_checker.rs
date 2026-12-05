@@ -9,8 +9,7 @@ pub enum KeyCheck {
 }
 
 /// Compares the host key a guest offers against the key pinned in the
-/// instance config. The key itself is stored by the instance store, this
-/// type only decides what the comparison means.
+/// instance config. Only the key data counts, the comment may differ.
 #[derive(Default)]
 pub struct HostKeyChecker;
 
@@ -19,67 +18,47 @@ impl HostKeyChecker {
         Self
     }
 
-    pub fn check_key(&self, pinned: Option<&str>, offered: &str) -> KeyCheck {
+    pub fn check_key(&self, pinned: Option<&PublicKey>, offered: &PublicKey) -> KeyCheck {
         match pinned {
             None => KeyCheck::Unknown,
-            Some(pinned) if pinned.trim() == offered.trim() => KeyCheck::Match,
+            Some(pinned) if pinned.key_data() == offered.key_data() => KeyCheck::Match,
             Some(_) => KeyCheck::Changed,
         }
     }
 
-    /// Formats a key the way OpenSSH shows it, falling back to the raw key
-    /// when it cannot be parsed.
-    pub fn get_fingerprint(&self, key: &str) -> String {
-        PublicKey::from_openssh(key.trim())
-            .map(|key| key.fingerprint(HashAlg::Sha256).to_string())
-            .unwrap_or_else(|_| key.trim().to_string())
+    /// Formats a key the way OpenSSH shows it.
+    pub fn get_fingerprint(&self, key: &PublicKey) -> String {
+        key.fingerprint(HashAlg::Sha256).to_string()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use getrandom::SysRng;
-    use getrandom::rand_core::UnwrapErr;
-    use russh::keys::ssh_key::{Algorithm, PrivateKey};
-
-    fn build_key() -> String {
-        PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519)
-            .unwrap()
-            .public_key()
-            .to_openssh()
-            .unwrap()
-    }
+    use crate::ssh::TestKeys;
 
     #[test]
     fn test_check_key_without_pinned_key_is_unknown() {
-        let check = HostKeyChecker::new().check_key(None, &build_key());
+        let check = HostKeyChecker::new().check_key(None, &TestKeys::build_public_key(1));
         assert_eq!(check, KeyCheck::Unknown);
     }
 
     #[test]
-    fn test_check_key_with_same_key_matches() {
-        let key = build_key();
+    fn test_check_key_with_same_key_and_other_comment_matches() {
+        let pinned = TestKeys::build_public_key(1);
+        let mut offered = TestKeys::build_public_key(1);
+        offered.set_comment("root@guest");
 
-        let check = HostKeyChecker::new().check_key(Some(&key), &format!("{key}\n"));
+        let check = HostKeyChecker::new().check_key(Some(&pinned), &offered);
         assert_eq!(check, KeyCheck::Match);
     }
 
     #[test]
     fn test_check_key_with_other_key_has_changed() {
-        let check = HostKeyChecker::new().check_key(Some(&build_key()), &build_key());
+        let pinned = TestKeys::build_public_key(1);
+        let offered = TestKeys::build_public_key(2);
+
+        let check = HostKeyChecker::new().check_key(Some(&pinned), &offered);
         assert_eq!(check, KeyCheck::Changed);
-    }
-
-    #[test]
-    fn test_get_fingerprint_of_key() {
-        let fingerprint = HostKeyChecker::new().get_fingerprint(&build_key());
-
-        assert!(fingerprint.starts_with("SHA256:"));
-    }
-
-    #[test]
-    fn test_get_fingerprint_of_broken_key() {
-        assert_eq!(HostKeyChecker::new().get_fingerprint("broken"), "broken");
     }
 }

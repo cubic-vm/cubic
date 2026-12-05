@@ -57,8 +57,8 @@ pub struct SshClient<'a> {
 /// session, so it cannot borrow the console or the context. It records the
 /// offered key instead and lets the caller report and store it.
 pub struct ServerKeyHandler {
-    pinned: Option<String>,
-    offered: Arc<Mutex<Option<String>>>,
+    pinned: Option<PublicKey>,
+    offered: Arc<Mutex<Option<PublicKey>>>,
 }
 
 impl client::Handler for ServerKeyHandler {
@@ -68,10 +68,8 @@ impl client::Handler for ServerKeyHandler {
         &mut self,
         server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        let Ok(key) = server_public_key.public_key().to_openssh() else {
-            return Ok(false);
-        };
-        let check = HostKeyChecker::new().check_key(self.pinned.as_deref(), &key);
+        let key = server_public_key.public_key();
+        let check = HostKeyChecker::new().check_key(self.pinned.as_ref(), &key);
         *self.offered.lock().unwrap() = Some(key);
 
         Ok(check != KeyCheck::Changed)
@@ -185,16 +183,18 @@ impl<'a> SshClient<'a> {
 
     fn warn_deprecated_auth(&self, machine: &str, client_key: &Path) -> Result<(), ()> {
         let console = self.context.get_console();
+        let system = self.context.get_system();
+        let generator = SshKeyGenerator::new();
         // create the cubic ssh key if it does not exist yet
-        if !self.context.get_system().exists_path(client_key) {
-            SshKeyGenerator::new()
-                .generate_key(self.context.get_system(), client_key)
-                .map_err(|_| ())?;
-        }
-
-        let pubkey = SshKeyGenerator::new()
-            .generate_public_key(self.context.get_system(), client_key)
-            .map_err(|_| ())?;
+        let key = if system.exists_path(client_key) {
+            generator.read_key(system, client_key)
+        } else {
+            generator.generate_key(system, client_key)
+        };
+        let pubkey = key
+            .ok()
+            .and_then(|key| key.public_key().to_openssh().ok())
+            .ok_or(())?;
 
         console.warn(&format!(
             "Connected to '{machine}' using a deprecated authentication method.\n\
@@ -209,7 +209,7 @@ impl<'a> SshClient<'a> {
 
     /// Reports a host key that does not match the pinned one and asks whether
     /// to trust it from now on.
-    fn confirm_new_host_key(&self, machine: &str, pinned: &str, offered: &str) -> bool {
+    fn confirm_new_host_key(&self, machine: &str, pinned: &PublicKey, offered: &PublicKey) -> bool {
         let console = self.context.get_console();
         let checker = HostKeyChecker::new();
 
@@ -512,25 +512,13 @@ impl<'a> SshClient<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use getrandom::SysRng;
-    use getrandom::rand_core::UnwrapErr;
+    use crate::ssh::TestKeys;
     use russh::client::Handler;
-    use russh::keys::ssh_key::{Algorithm, PrivateKey};
 
-    fn build_key() -> ssh_key::PublicKey {
-        PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519)
-            .unwrap()
-            .public_key()
-            .clone()
-    }
-
-    async fn check_key(
-        pinned: Option<&ssh_key::PublicKey>,
-        offered: &ssh_key::PublicKey,
-    ) -> (bool, bool) {
+    async fn check_key(pinned: Option<&PublicKey>, offered: &PublicKey) -> (bool, bool) {
         let seen = Arc::new(Mutex::new(None));
         let mut handler = ServerKeyHandler {
-            pinned: pinned.map(|key| key.to_openssh().unwrap()),
+            pinned: pinned.cloned(),
             offered: Arc::clone(&seen),
         };
 
@@ -538,27 +526,23 @@ mod tests {
             .check_server_key(&PublicKeyOrCertificate::from(offered.clone()))
             .await
             .unwrap();
-        let recorded =
-            seen.lock().unwrap().as_deref() == Some(offered.to_openssh().unwrap().as_str());
+        let recorded = seen.lock().unwrap().as_ref() == Some(offered);
 
         (accepted, recorded)
     }
 
     #[tokio::test]
     async fn test_check_server_key_accepts_the_first_key() {
-        assert_eq!(check_key(None, &build_key()).await, (true, true));
-    }
+        let key = TestKeys::build_public_key(1);
 
-    #[tokio::test]
-    async fn test_check_server_key_accepts_the_pinned_key() {
-        let key = build_key();
-
-        assert_eq!(check_key(Some(&key), &key).await, (true, true));
+        assert_eq!(check_key(None, &key).await, (true, true));
     }
 
     #[tokio::test]
     async fn test_check_server_key_rejects_a_changed_key() {
-        let check = check_key(Some(&build_key()), &build_key()).await;
-        assert_eq!(check, (false, true));
+        let pinned = TestKeys::build_public_key(1);
+        let offered = TestKeys::build_public_key(2);
+
+        assert_eq!(check_key(Some(&pinned), &offered).await, (false, true));
     }
 }

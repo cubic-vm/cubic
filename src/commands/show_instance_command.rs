@@ -90,6 +90,7 @@ mod tests {
     use crate::commands::ContextBuilder;
     use crate::models::{Arch, DataSize, Instance, InstanceName, UserName};
     use crate::platform::SystemMock;
+    use crate::ssh::TestKeys;
     use std::str::FromStr;
     use std::sync::Arc;
 
@@ -151,10 +152,7 @@ Forward:    127.0.0.1:4000:40/tcp
                 "0.0.0.0:80:8000/udp".parse().unwrap(),
             ],
             isolate: true,
-            ssh_host_key: Some(
-                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f"
-                    .to_string(),
-            ),
+            ssh_host_key: Some(TestKeys::build_public_key(1)),
             ..Instance::default()
         }]);
         builder.add_image_info("test", 1, 1, &["clean", "before-upgrade"]);
@@ -194,7 +192,7 @@ SSH Port:     8000
 Disk Image:   {}
 Config:       {}
 SSH Key:      {}
-SSH Host Key: SHA256:ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA
+SSH Host Key: SHA256:fe85JkIjo8VPe+XqXJGH5Mau1EMFdK1OdKvJUFicyA8
 SSH:          ssh -i {} -p 8000 john@localhost
 ",
                 disk_image.display(),
