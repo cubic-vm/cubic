@@ -1,9 +1,9 @@
 use crate::error::{Error, Result};
-use crate::models::{Environment, Instance};
+use crate::models::{Environment, Instance, PortForward};
 use crate::platform::System;
 use crate::qemu::QemuMonitorClient;
-use crate::vm::VmState;
-use crate::vm::vm_message::{METHOD_NOT_FOUND, VmMessage, VmMethod};
+use crate::vm::vm_message::{API_VERSION, METHOD_NOT_FOUND, VmMessage, VmMethod};
+use crate::vm::{VmPort, VmState};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -59,6 +59,36 @@ impl VmClient {
         }
     }
 
+    pub async fn add_port_forward(&self, fwd: &PortForward) -> Result<()> {
+        let method = VmMethod::AddPortForward(VmPort::build(fwd));
+        self.change_port_forward(method, fwd).await
+    }
+
+    pub async fn remove_port_forward(&self, fwd: &PortForward) -> Result<()> {
+        let method = VmMethod::RemovePortForward(VmPort::build(fwd));
+        self.change_port_forward(method, fwd).await
+    }
+
+    async fn change_port_forward(&self, method: VmMethod, fwd: &PortForward) -> Result<()> {
+        let result = async {
+            self.check_api_version().await?;
+            self.call(method).await
+        };
+        match result.await {
+            Err(Error::VmRequestFailed(name, reason)) => {
+                Err(Error::PortForwardFailed(name, fwd.to_string(), reason))
+            }
+            result => result.map(|_| ()),
+        }
+    }
+
+    async fn check_api_version(&self) -> Result<()> {
+        match self.call(VmMethod::GetApiVersion).await?.as_u64() {
+            Some(API_VERSION) => Ok(()),
+            _ => Err(Error::InstanceNeedsRestart(self.name.clone())),
+        }
+    }
+
     async fn call(&self, method: VmMethod) -> Result<Value> {
         let socket = match self.system.connect_socket(&self.socket) {
             Ok(socket) => socket,
@@ -68,7 +98,7 @@ impl VmClient {
             Err(_) => return Err(Error::InstanceNotRunning(self.name.clone())),
         };
         let mut stream = BufReader::new(socket);
-        let mut request = serde_json::to_string(&VmMessage::build_request(method))?;
+        let mut request = serde_json::to_string(&VmMessage::build_request(method)?)?;
         request.push('\n');
         let mut line = String::new();
         let exchange = async {
@@ -133,13 +163,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_unknown_method_asks_for_a_restart() {
-        let reply = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}\n";
-        let client = build_client(&build_system(Some(reply)));
+    async fn test_other_api_version_or_unknown_method_asks_for_a_restart() {
+        let other_version = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":2}\n";
+        let unknown =
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"x\"}}\n";
+        for reply in [other_version, unknown] {
+            let client = build_client(&build_system(Some(reply.as_bytes())));
 
-        let result = client.call(VmMethod::GetState).await;
+            let result = client.add_port_forward(&"8080:80".parse().unwrap()).await;
 
-        assert!(matches!(result, Err(Error::InstanceNeedsRestart(name)) if name == "test"));
+            assert!(matches!(result, Err(Error::InstanceNeedsRestart(name)) if name == "test"));
+        }
     }
 
     #[tokio::test]
@@ -157,7 +191,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_stop_returns_an_api_error_without_the_monitor() {
+    async fn test_api_errors_reach_the_caller_without_the_monitor() {
         let reply =
             b"{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"busy\"}}\n";
         let system = build_system(Some(reply));
@@ -166,5 +200,15 @@ mod tests {
 
         assert!(matches!(result, Err(Error::VmRequestFailed(_, reason)) if reason == "busy"));
         assert!(get_qmp_output(&system).is_empty());
+        let request = system.get_socket_output(Environment::default().get_api_socket("test"));
+        let expected = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"stop\"}\n";
+        assert_eq!(request, expected);
+
+        let fwd = "8080:80".parse().unwrap();
+        let result = build_client(&system).add_port_forward(&fwd).await;
+        assert!(
+            matches!(result, Err(Error::PortForwardFailed(_, rule, reason))
+            if rule == fwd.to_string() && reason == "busy")
+        );
     }
 }

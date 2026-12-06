@@ -1,3 +1,5 @@
+use crate::error::Result;
+use crate::vm::VmPort;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -7,6 +9,7 @@ pub const API_VERSION: u64 = 1;
 pub const PARSE_ERROR: i64 = -32700;
 pub const INVALID_REQUEST: i64 = -32600;
 pub const METHOD_NOT_FOUND: i64 = -32601;
+pub const INVALID_PARAMS: i64 = -32602;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct VmError {
@@ -15,14 +18,29 @@ pub struct VmError {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[serde(tag = "method", content = "params", rename_all = "kebab-case")]
 pub enum VmMethod {
     GetApiVersion,
     Stop,
     Quit,
     GetState,
+    AddPortForward(VmPort),
+    RemovePortForward(VmPort),
     #[serde(other)]
     Unknown,
+}
+
+impl VmMethod {
+    pub fn build(method: String, params: Option<Value>) -> serde_json::Result<Self> {
+        let mut value = serde_json::json!({ "method": method });
+        if let Ok(VmMethod::Unknown) = serde_json::from_value(value.clone()) {
+            return Ok(VmMethod::Unknown);
+        }
+        if let Some(params) = params {
+            value["params"] = params;
+        }
+        serde_json::from_value(value)
+    }
 }
 
 // Serde tries the variants in order, so a reply never parses as a request
@@ -32,7 +50,9 @@ pub enum VmMessage {
     Request {
         jsonrpc: String,
         id: Value,
-        method: VmMethod,
+        method: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        params: Option<Value>,
     },
     Result {
         jsonrpc: String,
@@ -47,12 +67,15 @@ pub enum VmMessage {
 }
 
 impl VmMessage {
-    pub fn build_request(method: VmMethod) -> Self {
-        VmMessage::Request {
+    pub fn build_request(method: VmMethod) -> Result<Self> {
+        let mut value = serde_json::to_value(method)?;
+        let params = value.get_mut("params").map(Value::take);
+        Ok(VmMessage::Request {
             jsonrpc: JSONRPC_VERSION.to_string(),
             id: ID.into(),
-            method,
-        }
+            method: value["method"].as_str().unwrap_or_default().to_string(),
+            params,
+        })
     }
 
     pub fn build_result(result: Value) -> Self {
