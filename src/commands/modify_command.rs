@@ -73,20 +73,16 @@ impl Command for ModifyCommand {
         let _lock = ResourceLock::acquire_instances(context, &[self.instance.value.as_str()])?;
         let mut instance = LoadInstanceAction::new().run(context, self.instance.value.as_str())?;
 
-        let mut monitor = context.get_monitor(&instance);
-        let is_running = monitor.is_running();
-        let hostfwd_changed = !self.port.is_empty() || !self.rm_port.is_empty();
-
-        if is_running && hostfwd_changed {
-            for fwd in &self.rm_port {
-                monitor.remove_hostfwd(fwd).await?;
-            }
-            for fwd in &self.port {
-                monitor.add_hostfwd(fwd).await?;
-            }
-        }
+        let vm = context.get_vm(&instance);
+        let is_running = vm.is_running();
 
         if is_running {
+            for fwd in &self.rm_port {
+                vm.remove_port_forward(fwd).await?;
+            }
+            for fwd in &self.port {
+                vm.add_port_forward(fwd).await?;
+            }
             console.info("Note: changes may require a restart to take effect.");
         }
 
@@ -210,8 +206,10 @@ mod tests {
             name: "test".to_string(),
             ..Instance::default()
         }]);
-        builder.set_running(&["test"]);
+        let env = Environment::default();
         let system = Arc::clone(builder.get_system());
+        let reply = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":1}\n";
+        system.insert_socket(env.get_api_socket("test"), reply);
         let context = builder.build();
 
         ModifyCommand::try_parse_from(["modify", "test", "--port", "8080:80"])
@@ -220,8 +218,9 @@ mod tests {
             .await
             .unwrap();
 
-        let monitor = system.get_socket_output(Environment::default().get_monitor_socket("test"));
-        assert!(monitor.contains("hostfwd_add"));
+        let request = system.get_socket_output(env.get_api_socket("test"));
+        assert!(request.contains(r#""method":"get-api-version""#));
+        assert!(request.contains(r#""method":"add-port-forward""#));
     }
 
     #[tokio::test]

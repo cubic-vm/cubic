@@ -7,7 +7,8 @@ use std::str::FromStr;
 const FORMAT_ERROR: &str = "Must comply with format: [host_ip:][host_port:]guest_port[/(udp|tcp)] (e.g. -p 8000, -p 8000:80 or -p 127.0.0.1:5353:53/udp)";
 const QEMU_FORMAT_ERROR: &str = "Must comply with format: [tcp|udp]:[hostaddr]:hostport-[guestaddr]:guestport (e.g. ::8000-:80 or -p tcp:127.0.0.1:9000-:90)";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Protocol {
     Udp,
     Tcp,
