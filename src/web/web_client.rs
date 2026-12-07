@@ -16,6 +16,7 @@ impl WebClient {
         Ok(WebClient {
             client: Client::builder()
                 .user_agent("cubic")
+                .https_only(true)
                 .tls_version_min(reqwest::tls::Version::TLS_1_3)
                 .connect_timeout(CONNECT_TIMEOUT)
                 .read_timeout(STALL_TIMEOUT)
