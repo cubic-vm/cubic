@@ -7,11 +7,6 @@ async fn main() -> ! {
         default_hook(info);
     }));
 
-    // reqwest uses the process wide crypto provider
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     let code = cubic::CubicApp::run().await;
     std::process::exit(code)
 }

@@ -7,10 +7,6 @@ async fn main() -> ! {
         std::process::exit(1)
     };
 
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     let code = cubic::GenerateImageListApp::run(&output).await;
     std::process::exit(code)
 }
