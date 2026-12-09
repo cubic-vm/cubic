@@ -27,7 +27,8 @@ impl StartInstanceAction {
         accel: Accel,
     ) -> Result<()> {
         let console = context.get_console();
-        if context.get_monitor(&self.instance).is_running() {
+        let monitor = context.get_env().get_monitor_socket(&self.instance.name);
+        if context.get_monitor(monitor, &self.instance).is_running() {
             return Ok(());
         }
 
@@ -128,7 +129,8 @@ impl StartInstanceAction {
         }
         qemu_system.set_pid_file(&env.get_qemu_pid_file(&self.instance.name));
 
-        qemu_system.set_monitor(&env.get_monitor_socket(&self.instance.name));
+        qemu_system.add_monitor("monitor", &env.get_monitor_socket(&self.instance.name));
+        qemu_system.add_monitor("qemu", &env.get_qemu_socket(&self.instance.name));
 
         let command = qemu_system.build_command();
         console.debug(&command.get_command());

@@ -86,9 +86,9 @@ impl<'a> VmServer<'a> {
         }
     }
 
-    // A fresh monitor per use keeps the single QMP client slot free
     async fn answer_request(&self, method: VmMethod) -> VmMessage {
-        let monitor = &mut self.context.get_monitor(&self.instance);
+        let socket = self.context.get_env().get_qemu_socket(&self.instance.name);
+        let monitor = &mut self.context.get_monitor(socket, &self.instance);
         let result = match method {
             VmMethod::GetApiVersion => Ok(API_VERSION.into()),
             VmMethod::Stop => self.stop(monitor).await,
@@ -201,14 +201,14 @@ mod tests {
     }
 
     fn build_context(qmp: &[u8]) -> (Arc<SystemMock>, Context) {
-        let path = Environment::default().get_monitor_socket("test");
+        let path = Environment::default().get_qemu_socket("test");
         let builder = ContextBuilder::new(SystemMock::new().add_socket(path, qmp));
         let system = Arc::clone(builder.get_system());
         (system, builder.build())
     }
 
     fn get_qmp(system: &SystemMock) -> String {
-        system.get_socket_output(Environment::default().get_monitor_socket("test"))
+        system.get_socket_output(Environment::default().get_qemu_socket("test"))
     }
 
     fn build_request(method: &str) -> String {

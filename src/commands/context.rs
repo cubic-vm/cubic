@@ -3,6 +3,7 @@ use crate::platform::System;
 use crate::qemu::QemuMonitorClient;
 use crate::view::Console;
 use crate::vm::VmClient;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 pub struct Context {
@@ -36,8 +37,8 @@ impl Context {
         self.system.exists_path(&self.env.get_instance_dir2(name))
     }
 
-    pub fn get_monitor(&self, instance: &Instance) -> QemuMonitorClient {
-        QemuMonitorClient::new(self.system.clone(), &self.env, instance)
+    pub fn get_monitor(&self, socket: PathBuf, instance: &Instance) -> QemuMonitorClient {
+        QemuMonitorClient::new(self.system.clone(), socket, instance)
     }
 
     pub fn get_vm(&self, instance: &Instance) -> VmClient {

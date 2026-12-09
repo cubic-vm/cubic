@@ -116,7 +116,9 @@ mod tests {
     #[tokio::test]
     async fn test_runs_qemu_for_the_instance() {
         let system = SystemMock::new().add_env_var("CUBIC_QEMU_FW_AMD64", "/fw/OVMF.fd");
-        let builder = ContextBuilder::new(system);
+        let mut builder = ContextBuilder::new(system);
+        let monitor = builder.get_env().get_monitor_socket("test");
+        let qemu = builder.get_env().get_qemu_socket("test");
         builder.add_instances(vec![Instance {
             name: "test".to_string(),
             arch: Arch::AMD64,
@@ -134,5 +136,7 @@ mod tests {
         assert!(executed[0].starts_with("qemu-system-x86_64 "));
         assert!(executed[0].contains("-accel tcg"));
         assert!(executed[0].contains("-sandbox on"));
+        assert!(executed[0].contains(&format!("path={}", monitor.display())));
+        assert!(executed[0].contains(&format!("path={}", qemu.display())));
     }
 }
