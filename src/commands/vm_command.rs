@@ -32,7 +32,11 @@ impl Command for VmCommand {
         };
         let mut action = StartInstanceAction::new(&instance);
         tokio::select! {
-            result = action.run(context, &self.qemu_args, self.accel.value) => result.map(|_| 0),
+            result = action.run(context, &self.qemu_args, self.accel.value) => {
+                result?;
+                console.info(&format!("Stopped VM instance '{name}'"));
+                Ok(0)
+            }
             never = server.run() => match never {},
             never = self.wait_for_login(context, &instance, &server) => match never {},
         }

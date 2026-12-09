@@ -1,6 +1,6 @@
 use crate::commands::Context;
 use crate::error::{Error, Result};
-use crate::models::Instance;
+use crate::models::{Instance, PortForward};
 use crate::platform::{AsyncSocket, Listener};
 use crate::qemu::QemuMonitorClient;
 use crate::vm::VmState;
@@ -96,11 +96,11 @@ impl<'a> VmServer<'a> {
             VmMethod::GetState => serde_json::to_value(self.state.get()).map_err(Into::into),
             VmMethod::AddPortForward(port) => {
                 let fwd = port.get_port_forward();
-                monitor.add_hostfwd(&fwd).await.map(|_| Value::Null)
+                self.add_port_forward(monitor, fwd).await
             }
             VmMethod::RemovePortForward(port) => {
                 let fwd = port.get_port_forward();
-                monitor.remove_hostfwd(&fwd).await.map(|_| Value::Null)
+                self.remove_port_forward(monitor, fwd).await
             }
             VmMethod::Unknown => {
                 return VmMessage::build_error(METHOD_NOT_FOUND, "Method not found");
@@ -108,19 +108,50 @@ impl<'a> VmServer<'a> {
         };
         match result {
             Ok(value) => VmMessage::build_result(value),
-            Err(e) => VmMessage::build_error(SERVER_ERROR, &Self::get_cause(e)),
+            Err(e) => {
+                self.context.get_console().error(&e.to_string());
+                VmMessage::build_error(SERVER_ERROR, &Self::get_cause(e))
+            }
         }
     }
 
     async fn stop(&self, monitor: &mut QemuMonitorClient) -> Result<Value> {
         monitor.stop().await?;
         self.state.set(VmState::Stopping);
+        let name = &self.instance.name;
+        let console = self.context.get_console();
+        console.info(&format!("Stopping VM instance '{name}'"));
         Ok(Value::Null)
     }
 
     async fn quit(&self, monitor: &mut QemuMonitorClient) -> Result<Value> {
         monitor.quit().await?;
         self.state.set(VmState::Stopping);
+        let name = &self.instance.name;
+        let console = self.context.get_console();
+        console.info(&format!("Killing VM instance '{name}'"));
+        Ok(Value::Null)
+    }
+
+    async fn add_port_forward(
+        &self,
+        monitor: &mut QemuMonitorClient,
+        fwd: PortForward,
+    ) -> Result<Value> {
+        monitor.add_hostfwd(&fwd).await?;
+        let console = self.context.get_console();
+        console.info(&format!("Added port forward {fwd}"));
+        Ok(Value::Null)
+    }
+
+    async fn remove_port_forward(
+        &self,
+        monitor: &mut QemuMonitorClient,
+        fwd: PortForward,
+    ) -> Result<Value> {
+        monitor.remove_hostfwd(&fwd).await?;
+        let console = self.context.get_console();
+        console.info(&format!("Removed port forward {fwd}"));
         Ok(Value::Null)
     }
 
@@ -215,19 +246,46 @@ mod tests {
         format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\"}}\n")
     }
 
+    fn build_port_request(method: &str) -> String {
+        let port = r#"{"protocol":"tcp","host-ip":"127.0.0.1","host-port":8080,"guest-port":80}"#;
+        format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\",\"params\":{port}}}\n")
+    }
+
     #[tokio::test]
-    async fn test_stop_and_quit_reach_qemu_and_reply() {
-        for (method, command) in [("stop", "system_powerdown"), ("quit", "quit")] {
+    async fn test_qemu_requests_reach_qemu_reply_and_get_logged() {
+        let cases = [
+            (
+                build_request("stop"),
+                "system_powerdown",
+                "Stopping VM instance 'test'",
+            ),
+            (
+                build_request("quit"),
+                "\"quit\"",
+                "Killing VM instance 'test'",
+            ),
+            (
+                build_port_request("add-port-forward"),
+                "hostfwd_add net0 tcp:127.0.0.1:8080-:80",
+                "Added port forward 127.0.0.1:8080:80/tcp",
+            ),
+            (
+                build_port_request("remove-port-forward"),
+                "hostfwd_remove net0 tcp:127.0.0.1:8080",
+                "Removed port forward 127.0.0.1:8080:80/tcp",
+            ),
+        ];
+        for (request, command, log) in cases {
             let (system, context) = build_context(QMP_REPLIES);
             let server = VmServer::bind(&context, &build_instance())
                 .unwrap()
                 .unwrap();
 
-            let reply = ask(&server, &build_request(method)).await;
+            let reply = ask(&server, &request).await;
 
             assert_eq!(reply, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}\n");
-            let qmp = get_qmp(&system);
-            assert!(qmp.ends_with(&format!(r#"{{"id":"1","execute":"{command}"}}"#)));
+            assert!(get_qmp(&system).contains(command), "{command}");
+            assert_eq!(system.get_output(), format!("info: {log}\n"));
         }
     }
 
@@ -288,16 +346,18 @@ mod tests {
         let server = VmServer::bind(&context, &build_instance())
             .unwrap()
             .unwrap();
-        let params = r#"{"protocol":"tcp","host-ip":"127.0.0.1","host-port":8080,"guest-port":80}"#;
-        let request = format!(
-            "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"add-port-forward\",\"params\":{params}}}\n"
-        );
+        let request = build_port_request("add-port-forward");
 
         let reply = ask(&server, &request).await;
 
         assert!(reply.contains(r#""message":"Could not set up host forwarding rule""#));
         let qmp = get_qmp(&system);
         assert!(qmp.ends_with("hostfwd_add net0 tcp:127.0.0.1:8080-:80\"}}"));
+        assert_eq!(
+            system.get_output(),
+            "error: Cannot change port forward rule 127.0.0.1:8080:80/tcp on VM instance 'test' \
+             (Could not set up host forwarding rule)\n"
+        );
     }
 
     struct QueuedListener(std::sync::Mutex<Vec<Box<dyn AsyncSocket>>>);
