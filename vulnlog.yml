@@ -145,6 +145,51 @@ vulnerabilities:
       in: 0.27.2
       note: Updated curve25519-dalek from 5.0.0 to 5.1.0
 
+  - id: RUSTSEC-2026-0650
+    description: Parsing a Value from untrusted input can overflow the stack.
+    releases: []
+    packages: ["pkg:cargo/serde_json@1.0.154"]
+    reports:
+      - reporter: cargo-audit
+    analysis: |-
+      The flaw is in the RawValue support of serde_json, which is only
+      compiled with the raw_value feature. Cubic does not enable it.
+    verdict: not affected
+    justification: vulnerable code not present
+    resolution:
+      in: 0.27.2
+      note: Updated serde_json from 1.0.154 to 1.0.157
+
+  - id: RUSTSEC-2026-0649
+    description: Deserializing a RawValue from a Map skips JSON validation.
+    releases: []
+    packages: ["pkg:cargo/serde_json@1.0.154"]
+    reports:
+      - reporter: cargo-audit
+    analysis: |-
+      RawValue is only compiled with the raw_value feature of serde_json.
+      Cubic does not enable it.
+    verdict: not affected
+    justification: vulnerable code not present
+    resolution:
+      in: 0.27.2
+      note: Updated serde_json from 1.0.154 to 1.0.157
+
+  - id: RUSTSEC-2026-0659
+    description: |-
+      Deserializing a bool map key can produce an error message that is not
+      valid UTF-8.
+    releases: []
+    packages: ["pkg:cargo/serde_json@1.0.154"]
+    reports:
+      - reporter: cargo-audit
+    analysis: Cubic never deserializes JSON into a map with bool keys.
+    verdict: not affected
+    justification: vulnerable code not in execute path
+    resolution:
+      in: 0.27.2
+      note: Updated serde_json from 1.0.154 to 1.0.157
+
   - id: RUSTSEC-2026-0543
     description: The chrono crate is unmaintained.
     releases: []
