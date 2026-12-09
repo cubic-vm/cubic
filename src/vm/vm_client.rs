@@ -24,7 +24,11 @@ pub struct VmClient {
 impl VmClient {
     pub fn new(system: Arc<dyn System>, env: &Environment, instance: &Instance) -> Self {
         VmClient {
-            monitor: QemuMonitorClient::new(system.clone(), env, instance),
+            monitor: QemuMonitorClient::new(
+                system.clone(),
+                env.get_monitor_socket(&instance.name),
+                instance,
+            ),
             system,
             name: instance.name.clone(),
             socket: env.get_api_socket(&instance.name),

@@ -84,14 +84,15 @@ impl QemuSystem {
         self.command.arg("-m").arg(format!("{}B", memory));
     }
 
-    pub fn set_monitor(&mut self, socket: &Path) {
+    pub fn add_monitor(&mut self, id: &str, socket: &Path) {
         self.command
             .arg("-chardev")
             .arg(format!(
-                "socket,id=qmp,path={},server=on,wait=off",
+                "socket,id={id},path={},server=on,wait=off",
                 socket.display()
             ))
-            .args(["-mon", "chardev=qmp,mode=control,pretty=off"]);
+            .arg("-mon")
+            .arg(format!("chardev={id},mode=control,pretty=off"));
     }
 
     pub fn set_console(&mut self, socket: &Path) {
@@ -238,11 +239,17 @@ mod tests {
     #[test]
     fn test_monitor_and_console_listen_on_unix_sockets() {
         let mut qemu = QemuSystem::from(&SystemMock::new(), Arch::AMD64).unwrap();
-        qemu.set_monitor(Path::new("/data/machines/test/monitor.sock"));
+        qemu.add_monitor("monitor", Path::new("/data/machines/test/monitor.sock"));
+        qemu.add_monitor("qemu", Path::new("/data/machines/test/qemu.sock"));
         qemu.set_console(Path::new("/data/machines/test/console.sock"));
         let command = qemu.command.get_command();
         assert!(command.contains(
-            "-chardev socket,id=qmp,path=/data/machines/test/monitor.sock,server=on,wait=off"
+            "-chardev socket,id=monitor,path=/data/machines/test/monitor.sock,server=on,wait=off \
+             -mon chardev=monitor,mode=control,pretty=off"
+        ));
+        assert!(command.contains(
+            "-chardev socket,id=qemu,path=/data/machines/test/qemu.sock,server=on,wait=off \
+             -mon chardev=qemu,mode=control,pretty=off"
         ));
         assert!(command.contains(
             "-chardev socket,id=console,path=/data/machines/test/console.sock,server=on,wait=off"

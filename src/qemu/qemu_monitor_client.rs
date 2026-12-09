@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use crate::models::{Environment, Instance, PortForward};
+use crate::models::{Instance, PortForward};
 use crate::platform::{AsyncSocket, System};
 use crate::qemu::{NETDEV_ID, QmpMessage};
 use serde_json::{Value, json};
@@ -20,10 +20,10 @@ pub struct QemuMonitorClient {
 }
 
 impl QemuMonitorClient {
-    pub fn new(system: Arc<dyn System>, env: &Environment, instance: &Instance) -> Self {
+    pub fn new(system: Arc<dyn System>, socket: PathBuf, instance: &Instance) -> Self {
         QemuMonitorClient {
             system,
-            socket: env.get_monitor_socket(&instance.name),
+            socket,
             name: instance.name.clone(),
             counter: 0,
             stream: None,
@@ -178,41 +178,31 @@ impl QemuMonitorClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::UserName;
     use crate::platform::SystemMock;
-    use std::str::FromStr;
 
     const HANDSHAKE: &str = r#"{"QMP": {"version": {}, "capabilities": []}}
 {"return": {}, "id": "0"}
 "#;
 
-    fn build_env() -> Environment {
-        Environment::new(
-            UserName::from_str("cubic").unwrap(),
-            "/data".into(),
-            "/cache".into(),
-        )
+    const SOCKET: &str = "/monitor.sock";
+
+    fn build_system(replies: &str) -> Arc<SystemMock> {
+        let replies = format!("{HANDSHAKE}{replies}");
+        Arc::new(SystemMock::new().add_socket(SOCKET, replies.as_bytes()))
     }
 
-    fn build_instance() -> Instance {
-        Instance {
+    fn build_client(system: Arc<SystemMock>) -> QemuMonitorClient {
+        let instance = Instance {
             name: "test".to_string(),
             ..Instance::default()
-        }
-    }
-
-    fn build_system(env: &Environment, replies: &str) -> Arc<SystemMock> {
-        Arc::new(SystemMock::new().add_socket(
-            env.get_monitor_socket("test"),
-            format!("{HANDSHAKE}{replies}").as_bytes(),
-        ))
+        };
+        QemuMonitorClient::new(system, SOCKET.into(), &instance)
     }
 
     #[test]
     fn test_is_running_follows_the_monitor_socket() {
-        let env = build_env();
-        let stopped = QemuMonitorClient::new(Arc::new(SystemMock::new()), &env, &build_instance());
-        let running = QemuMonitorClient::new(build_system(&env, ""), &env, &build_instance());
+        let stopped = build_client(Arc::new(SystemMock::new()));
+        let running = build_client(build_system(""));
 
         assert!(!stopped.is_running());
         assert!(running.is_running());
@@ -220,59 +210,44 @@ mod tests {
 
     #[tokio::test]
     async fn test_quit_is_ok_when_not_running() {
-        let system = Arc::new(SystemMock::new());
-        let mut client = QemuMonitorClient::new(system, &build_env(), &build_instance());
+        let mut client = build_client(Arc::new(SystemMock::new()));
 
         assert!(client.quit().await.is_ok());
     }
 
     #[tokio::test]
     async fn test_quit_sends_quit_over_the_monitor() {
-        let env = build_env();
-        let system = build_system(&env, "{\"return\": {}, \"id\": \"1\"}\n");
+        let system = build_system("{\"return\": {}, \"id\": \"1\"}\n");
 
-        QemuMonitorClient::new(system.clone(), &env, &build_instance())
-            .quit()
-            .await
-            .unwrap();
+        build_client(system.clone()).quit().await.unwrap();
 
-        assert!(
-            system
-                .get_socket_output(env.get_monitor_socket("test"))
-                .ends_with(r#"{"id":"1","execute":"quit"}"#)
-        );
+        let output = system.get_socket_output(SOCKET);
+        assert!(output.ends_with(r#"{"id":"1","execute":"quit"}"#));
     }
 
     #[tokio::test]
     async fn test_stop_negotiates_capabilities_and_skips_an_event_before_the_reply() {
-        let env = build_env();
         let system = build_system(
-            &env,
             r#"{"event": "POWERDOWN", "timestamp": {"seconds": 1, "microseconds": 2}}
 {"return": {}, "id": "1"}
 "#,
         );
 
-        QemuMonitorClient::new(system.clone(), &env, &build_instance())
-            .stop()
-            .await
-            .unwrap();
+        build_client(system.clone()).stop().await.unwrap();
 
         assert_eq!(
-            system.get_socket_output(env.get_monitor_socket("test")),
+            system.get_socket_output(SOCKET),
             r#"{"id":"0","execute":"qmp_capabilities"}{"id":"1","execute":"system_powerdown"}"#
         );
     }
 
     #[tokio::test]
     async fn test_add_hostfwd_reports_the_text_qemu_prints() {
-        let env = build_env();
         let system = build_system(
-            &env,
             "{\"return\": \"Could not set up host forwarding rule\\r\\n\", \"id\": \"1\"}\n",
         );
 
-        let mut client = QemuMonitorClient::new(system, &env, &build_instance());
+        let mut client = build_client(system);
 
         assert!(matches!(
             client.add_hostfwd(&"127.0.0.1:4000:40/tcp".parse().unwrap()).await,
