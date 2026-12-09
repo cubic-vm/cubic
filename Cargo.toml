@@ -17,6 +17,7 @@ default-run = "cubic"
 clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
 crossterm = { version = "0.29", default-features = false, features = ["windows"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 iana-time-zone = "0.1"
 regex = "1"
