@@ -118,7 +118,8 @@ console available as a way in later. See :ref:`console login` for the steps.
 Cubic also pins the host key of each guest. It generates the key with the VM
 instance and stores it in the machine's ``instance.toml`` file, and every
 connection compares against it, the same idea as a known hosts file kept per
-machine.
+machine. Cubic also writes the pinned key to a ``known_hosts`` file next to it,
+so the SSH client of your host checks the same key.
 
 A key that does not match stops the connection. Cubic shows both fingerprints,
 points out that this may be a malicious attempt to take over the connection, and

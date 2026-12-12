@@ -1,4 +1,4 @@
-use crate::actions::{ClaimInstanceNameAction, LoadInstanceAction};
+use crate::actions::{ClaimInstanceNameAction, LoadInstanceAction, ModifyInstanceAction};
 use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::models::InstanceName;
@@ -35,6 +35,40 @@ impl Command for RenameCommand {
         let old_dir = env.get_instance_dir2(&instance.name);
         let new_dir = env.get_instance_dir2(self.new_name.as_str());
         context.get_system().rename_file(&old_dir, &new_dir)?;
+
+        let mut renamed = LoadInstanceAction::new().run(context, self.new_name.as_str())?;
+        ModifyInstanceAction::new().run(context, &mut renamed, |_| {})?;
         Ok(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::ContextBuilder;
+    use crate::models::Instance;
+    use crate::platform::SystemMock;
+    use std::str::FromStr;
+
+    #[tokio::test]
+    async fn test_rename_rewrites_the_ssh_config_for_the_new_name() {
+        let builder = ContextBuilder::new(SystemMock::new());
+        builder.add_instances(vec![Instance {
+            name: "old".to_string(),
+            ..Instance::default()
+        }]);
+        let context = builder.build();
+
+        RenameCommand {
+            old_name: InstanceName::from_str("old").unwrap(),
+            new_name: InstanceName::from_str("new").unwrap(),
+        }
+        .run(&context)
+        .await
+        .unwrap();
+
+        let path = context.get_env().get_ssh_config_file("new");
+        let config = context.get_system().read_file_to_string(&path).unwrap();
+        assert!(config.starts_with("Host new new.cubic\n"));
     }
 }

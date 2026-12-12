@@ -28,10 +28,12 @@ impl CreateInstanceAction {
         let target_dir = &env.get_instance_dir2(&instance.name);
         let tmp_dir = &env.get_instance_dir2(&tmp_name);
 
+        let mut target = instance.clone();
         let result = self
             .build_staging_dir(context, &tmp_name, image_path, instance, disk, auto_remove)
             .await
-            .and_then(|()| system.rename_file(tmp_dir, target_dir));
+            .and_then(|()| system.rename_file(tmp_dir, target_dir))
+            .and_then(|()| ModifyInstanceAction::new().run(context, &mut target, |_| {}));
 
         // Free the space of a partial image, the error that broke the create wins
         if result.is_err() {
