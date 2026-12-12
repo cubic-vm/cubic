@@ -64,7 +64,6 @@ hash_alg = "Sha256"
 distro = "alpine"
 display_name = "Alpine Linux"
 version = "3.24"
-tags = ["stable", "latest"]
 arch = "AMD64"
 base_url = "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/"
 image_file = "alpine-3.24.*-x86_64-cloudinit-r0.qcow2"
@@ -75,10 +74,31 @@ hash_alg = "Sha512"
 distro = "alpine"
 display_name = "Alpine Linux"
 version = "3.24"
-tags = ["stable", "latest"]
 arch = "ARM64"
 base_url = "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/cloud/"
 image_file = "alpine-3.24.*-aarch64-cloudinit-r0.qcow2"
+checksum_file = "{image_file}.sha512"
+hash_alg = "Sha512"
+
+[[images]]
+distro = "alpine"
+display_name = "Alpine Linux"
+version = "3.25"
+tags = ["stable", "latest"]
+arch = "AMD64"
+base_url = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/"
+image_file = "alpine-3.25.*-x86_64-cloudinit-r0.qcow2"
+checksum_file = "{image_file}.sha512"
+hash_alg = "Sha512"
+
+[[images]]
+distro = "alpine"
+display_name = "Alpine Linux"
+version = "3.25"
+tags = ["stable", "latest"]
+arch = "ARM64"
+base_url = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/"
+image_file = "alpine-3.25.*-aarch64-cloudinit-r0.qcow2"
 checksum_file = "{image_file}.sha512"
 hash_alg = "Sha512"
 
