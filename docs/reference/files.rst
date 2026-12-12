@@ -50,6 +50,11 @@ Files in an Instance Directory
      - Private SSH key of the VM instance.
    * - ``ssh_host_key``
      - Private SSH host key of the guest.
+   * - ``ssh_config``
+     - OpenSSH client config that reaches the VM instance by name. See
+       :ref:`ssh connect`.
+   * - ``known_hosts``
+     - Host key of the guest for the OpenSSH client.
    * - ``cloud-init.iso``
      - Seed image cloud-init reads on the first boot. Its content is listed in
        :ref:`guest config`.

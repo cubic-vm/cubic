@@ -3,6 +3,7 @@ use crate::commands::Context;
 use crate::error::{Error, Result};
 use crate::instance::InstanceSerializer;
 use crate::models::Instance;
+use crate::ssh::{KnownHosts, SshConfig};
 
 #[derive(Default)]
 pub struct ModifyInstanceAction;
@@ -27,10 +28,23 @@ impl ModifyInstanceAction {
             Err(error) => return Err(error),
         }
         apply(instance);
-        let temp_path = path.with_added_extension("tmp");
-        let content = InstanceSerializer::new().serialize(instance)?;
-        system.write_file(&temp_path, content.as_bytes())?;
-        system.rename_file(&temp_path, &path)
+
+        // Write every file before moving any into place, so a failed write changes nothing
+        let toml = InstanceSerializer::new().serialize(instance)?;
+        let config = SshConfig::new(env, instance).to_string();
+        let config_path = env.get_ssh_config_file(&instance.name);
+        let mut files = vec![(path, toml), (config_path, config)];
+        if let Some(host_key) = &instance.ssh_host_key {
+            let known_hosts = KnownHosts::new(&instance.name, host_key)?.to_string();
+            files.push((env.get_ssh_known_hosts_file(&instance.name), known_hosts));
+        }
+        for (path, content) in &files {
+            system.write_file(&path.with_added_extension("tmp"), content.as_bytes())?;
+        }
+        for (path, _) in &files {
+            system.rename_file(&path.with_added_extension("tmp"), path)?;
+        }
+        Ok(())
     }
 }
 
@@ -39,6 +53,7 @@ mod tests {
     use super::*;
     use crate::commands::ContextBuilder;
     use crate::platform::SystemMock;
+    use crate::ssh::TestKeys;
 
     fn build_instance(cpus: u16) -> Instance {
         Instance {
@@ -60,8 +75,23 @@ mod tests {
         let result = action.run(&context, &mut instance, |i| i.first_boot = true);
         result.unwrap();
         assert_eq!((instance.cpus, instance.first_boot), (4, true));
-
         let system = context.get_system();
+        let env = context.get_env();
+        let config = SshConfig::new(env, &instance).to_string();
+        let written = system.read_file_to_string(&env.get_ssh_config_file("test"));
+        assert_eq!(written.unwrap(), config);
+        let known_hosts = env.get_ssh_known_hosts_file("test");
+        assert!(!system.exists_path(&known_hosts));
+
+        let host_key = TestKeys::build_public_key(1);
+        let result = action.run(&context, &mut instance, |i| {
+            i.ssh_host_key = Some(host_key.clone());
+        });
+        result.unwrap();
+        let expected = KnownHosts::new("test", &host_key).unwrap().to_string();
+        let written = system.read_file_to_string(&known_hosts);
+        assert_eq!(written.unwrap(), expected);
+
         system.write_file(&path, b"cpus").unwrap();
         instance.cpus = 2;
         let result = action.run(&context, &mut instance, |i| i.first_boot = false);

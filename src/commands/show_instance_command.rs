@@ -67,15 +67,15 @@ impl Command for ShowInstanceCommand {
                     &HostKeyChecker::new().get_fingerprint(host_key),
                 );
             }
-            view.add(
-                "SSH",
-                &format!(
-                    "ssh -i {} -p {} {}@localhost",
-                    ssh_key.display(),
-                    instance.ssh_port,
-                    instance.user
-                ),
-            );
+            let ssh_config = env.get_ssh_config_file(&instance.name);
+            let ssh_command = if context.get_system().exists_path(&ssh_config) {
+                format!("ssh -F \"{}\" {}", ssh_config.display(), instance.name)
+            } else {
+                let port = instance.ssh_port;
+                let user = &instance.user;
+                format!("ssh -i {} -p {port} {user}@localhost", ssh_key.display())
+            };
+            view.add("SSH", &ssh_command);
         }
 
         view.print(context.get_console());
@@ -89,7 +89,7 @@ mod tests {
     use super::*;
     use crate::commands::ContextBuilder;
     use crate::models::{Arch, DataSize, Instance, InstanceName, UserName};
-    use crate::platform::SystemMock;
+    use crate::platform::{FileSystem, SystemMock};
     use crate::ssh::TestKeys;
     use std::str::FromStr;
     use std::sync::Arc;
@@ -201,5 +201,17 @@ SSH:          ssh -i {} -p 8000 john@localhost
                 ssh_key.display()
             )
         );
+
+        let ssh_config = env.get_ssh_config_file("test");
+        system.write_file(&ssh_config, b"").unwrap();
+        ShowInstanceCommand {
+            instance: InstanceName::from_str("test").unwrap().into(),
+            all: true.into(),
+        }
+        .run(&context)
+        .await
+        .unwrap();
+        let expected = format!("SSH:          ssh -F \"{}\" test\n", ssh_config.display());
+        assert!(system.get_output().ends_with(&expected));
     }
 }
