@@ -77,9 +77,9 @@ Cubic
    :hidden:
 
    explanation/design
-   explanation/qemu
-   explanation/networking
    explanation/security
+   explanation/networking
+   explanation/qemu
 
 .. toctree::
    :caption: Commands
