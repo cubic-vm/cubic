@@ -152,5 +152,5 @@ Related
 -------
 
 * :ref:`create vm` from an image
-* :ref:`template file` to set the image of a template
+* :ref:`template file` to set the image of a VM template
 * :ref:`file locations` of the image cache

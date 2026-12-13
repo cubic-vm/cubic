@@ -74,7 +74,7 @@ Run `cubic --help` for the full list or read the
 - [Creates a VM instance and opens a shell](https://cubic-vm.org/docs/tutorial/getting_started.html) in one command
 - [Runs on Linux, macOS and Windows hosts](https://cubic-vm.org/docs/howto/install.html) with [hardware acceleration](https://cubic-vm.org/docs/explanation/machine.html#hardware-acceleration)
 - [Forwards ports](https://cubic-vm.org/docs/howto/ports.html), [copies files](https://cubic-vm.org/docs/howto/copy_files.html) and [executes commands](https://cubic-vm.org/docs/howto/exec.html) in a VM instance
-- Supports [templates](https://cubic-vm.org/docs/howto/templates.html), [snapshots](https://cubic-vm.org/docs/howto/snapshots.html) and [clones](https://cubic-vm.org/docs/reference/commands/clone.html) of VM instances
+- Supports [VM templates](https://cubic-vm.org/docs/tutorial/templates.html), [snapshots](https://cubic-vm.org/docs/howto/snapshots.html) and [clones](https://cubic-vm.org/docs/reference/commands/clone.html) of VM instances
 - Runs [temporary](https://cubic-vm.org/docs/howto/temporary_vm.html) and [network isolated](https://cubic-vm.org/docs/tutorial/isolate.html) VM instances
 - Runs every VM instance as your normal user [without a privileged system service](https://cubic-vm.org/docs/explanation/security.html#no-privileged-system-service)
 - [Verifies every image](https://cubic-vm.org/docs/explanation/security.html#verified-distribution-images) and protects every VM instance with [its own SSH key](https://cubic-vm.org/docs/explanation/security.html#ssh-access)

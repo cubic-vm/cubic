@@ -1,15 +1,15 @@
 .. _template file:
 
-Template File
-=============
+VM Template File
+================
 
-A template is a TOML file with default values for a new VM instance. Pass it to
-``cubic create`` or ``cubic run`` with ``--template``. :ref:`templates` shows
-how to use one.
+A VM template is a TOML file with default values for a new VM instance. Pass it
+to ``cubic create`` or ``cubic run`` with ``-t`` or ``--template``.
+:ref:`first template` shows how to use one.
 
 Every field except ``version`` is optional and falls back to the Cubic default
 when it is left out, see :ref:`values`. A command line argument always wins over
-the template.
+the VM template.
 
 .. list-table::
    :header-rows: 1
@@ -20,7 +20,7 @@ the template.
      - Description
    * - ``version``
      - ``1``
-     - Format version of the template. Mandatory.
+     - Format version of the VM template. Mandatory.
    * - ``image``
      - name and tag, ``"ubuntu:26.04"``
      - Distribution image of the VM instance. A plain name means the ``stable``

@@ -75,7 +75,7 @@ Defaults of a New VM Instance
    * - Setting
      - Default
    * - Image
-     - None. ``--image`` or a template is required.
+     - ``ubuntu``, the newest Ubuntu LTS release. See :ref:`image names`.
    * - User
      - Your user name on the host, taken from ``USER``, ``LOGNAME`` or
        ``USERNAME``. ``root`` and a name that breaks the rule above fall back
@@ -138,4 +138,4 @@ Related
 -------
 
 * :ref:`resources` of a VM instance
-* :ref:`template file` to set your own defaults
+* :ref:`template file` to keep your own settings in a file

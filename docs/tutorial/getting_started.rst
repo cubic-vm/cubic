@@ -94,5 +94,5 @@ From here you can:
 
 * :ref:`snapshots` before you try something risky
 * :ref:`port forward` and reach a service from your host
-* :ref:`templates` and stop retyping long command lines
+* :ref:`first template` to create many VM instances with the same settings
 * :ref:`console login` when SSH is not available

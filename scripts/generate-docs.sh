@@ -55,7 +55,6 @@ Cubic
    howto/copy_files
    howto/resources
    howto/snapshots
-   howto/templates
    howto/ports
    howto/ssh_connect
    howto/console_login
@@ -129,7 +128,7 @@ Features
 * :ref:`Forwards ports from a VM to the host <port forward>`
 * :ref:`Copies files between host and VM and between two VMs <copy files>`
 * :ref:`Executes single commands in a VM <exec command>`
-* :ref:`Creates VM instances from reusable templates <templates>`
+* :ref:`Creates VM instances from reusable VM templates <first template>`
 * :ref:`Snapshots a VM disk and restores it later <snapshots>`
 * :ref:`Clones <ref_cubic_clone>` and :ref:`renames <ref_cubic_rename>` VM instances
 * :ref:`Runs temporary VM instances that are deleted after use <temporary vm>`
