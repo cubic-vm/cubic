@@ -36,16 +36,16 @@ The name ``demo/clean`` is the snapshot ``clean`` of the VM instance ``demo``.
 .. code-block::
 
     $ cubic show demo
-    Running:      no
-    Arch:         x86-64
-    vCPUs:        4
-    Memory:       2048 M
-    Disk Used:    408 M
-    Disk Total:   100 G
-    User:         alice
-    Isolated:     no
-    SSH Port:     40881
-    Snapshots:    clean
+    OS:         ubuntu:26.04
+    State:      stopped
+    Arch:       x86-64
+    vCPUs:      4
+    Memory:     2048 M
+    Disk Used:  408 M
+    Disk Total: 100 G
+    User:       alice
+    Isolated:   no
+    Snapshots:  clean
 
 Change the Guest
 ----------------

@@ -62,7 +62,8 @@ including every port forwarding rule:
 .. code-block::
 
     $ cubic show --all webserver
-    Running:      yes
+    OS:           debian:13
+    State:        running
     Arch:         x86-64
     vCPUs:        4
     Memory:       4096 M
@@ -70,12 +71,13 @@ including every port forwarding rule:
     Disk Total:   100 G
     User:         alice
     Isolated:     no
-    SSH Port:     10022
     Forward:      127.0.0.1:8080:80/tcp
-    Disk Image:   ~/.local/share/cubic/machines/webserver/machine.img
-    Config:       ~/.local/share/cubic/machines/webserver/instance.toml
-    SSH Key:      ~/.local/share/cubic/machines/webserver/ssh_client_key
-    SSH:          ssh -i .../webserver/ssh_client_key -p 10022 alice@localhost
+    SSH Port:     10022
+    Disk Image:   /home/alice/.local/share/cubic/machines/webserver/machine.img
+    Config:       /home/alice/.local/share/cubic/machines/webserver/instance.toml
+    SSH Key:      /home/alice/.local/share/cubic/machines/webserver/ssh_client_key
+    SSH Host Key: SHA256:3Fq9...Kx2c
+    SSH:          ssh -F "/home/alice/.local/share/cubic/machines/webserver/ssh_config" webserver
 
 The paths belong to a Linux host. :ref:`file locations` names the directory of
 each platform.
@@ -111,8 +113,8 @@ port is in use:
 .. code-block::
 
     $ cubic ports
-    Instance    Host              Guest   Protocol   In Use
-    webserver   127.0.0.1:8080    :80     /tcp       yes
+    Instance    Host             Guest   Protocol   In Use
+    webserver   127.0.0.1:8443   :443    /tcp       yes
 
 Related
 -------

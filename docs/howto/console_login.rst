@@ -33,7 +33,7 @@ sure which one the VM instance uses:
 
     $ cubic show demo
     [...]
-    User:         alice
+    User:       alice
     [...]
 
 Open the Console

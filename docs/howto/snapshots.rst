@@ -29,17 +29,17 @@ List the Snapshots
 .. code-block::
 
     $ cubic show example
-    Running:      no
-    Arch:         x86-64
-    vCPUs:        4
-    Memory:       2048 M
-    Disk Used:    941 M
-    Disk Total:   100 G
-    User:         alice
-    Isolated:     no
-    SSH Port:     40881
-    Snapshots:    clean
-                  before-upgrade
+    OS:         ubuntu:26.04
+    State:      stopped
+    Arch:       x86-64
+    vCPUs:      4
+    Memory:     2048 M
+    Disk Used:  941 M
+    Disk Total: 100 G
+    User:       alice
+    Isolated:   no
+    Snapshots:  clean
+                before-upgrade
 
 Restore a Snapshot
 ------------------

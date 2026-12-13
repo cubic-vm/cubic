@@ -36,15 +36,15 @@ Check the Result
 .. code-block::
 
     $ cubic show demo
-    Running:      no
-    Arch:         x86-64
-    vCPUs:        2
-    Memory:       2048 M
-    Disk Used:    448 M
-    Disk Total:   200 G
-    User:         alice
-    Isolated:     no
-    SSH Port:     33033
+    OS:         ubuntu:26.04
+    State:      stopped
+    Arch:       x86-64
+    vCPUs:      2
+    Memory:     2048 M
+    Disk Used:  448 M
+    Disk Total: 200 G
+    User:       alice
+    Isolated:   no
 
 Start the VM instance again:
 
@@ -69,7 +69,7 @@ disk:
 .. code-block::
 
     $ cubic modify demo --disk 10G
-    error: Cannot shrink the disk of the instance 'demo'
+    error: Cannot shrink the disk of VM instance 'demo'. Disks can only grow.
 
 Related
 -------
