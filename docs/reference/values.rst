@@ -63,8 +63,7 @@ binary, so ``1G`` is one gibibyte and not one gigabyte.
 Lowercase letters and decimals are rejected, so use ``512M`` rather than
 ``0.5G`` or ``512m``. Cubic prints sizes back with a single letter ``B``, ``K``,
 ``M``, ``G`` or ``T`` and no decimal, dropping to the next smaller unit when the
-value would fall below ten, so ``1G`` of memory prints as ``1024 M``. Sizes are
-stored as plain bytes in the :ref:`instance file`.
+value would fall below ten, so ``1G`` of memory prints as ``1024 M``.
 
 Defaults of a New VM Instance
 -----------------------------
@@ -139,5 +138,4 @@ Related
 -------
 
 * :ref:`resources` of a VM instance
-* :ref:`instance file` where the values are stored
 * :ref:`template file` to set your own defaults

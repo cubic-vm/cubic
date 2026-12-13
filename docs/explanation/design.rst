@@ -80,8 +80,7 @@ holds verified read only downloads.
 So the lifecycle needs no bookkeeping. Deleting the directory deletes the VM
 instance, copying it takes everything along, and a backup of it is a complete
 backup. There is no database that can disagree with what is on disk.
-:ref:`file locations` names the directory and :ref:`instance file` lists the
-settings.
+:ref:`file locations` names the directory and its files.
 
 Related
 -------

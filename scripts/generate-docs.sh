@@ -69,7 +69,6 @@ Cubic
    :hidden:
 
    reference/images
-   reference/instance
    reference/template
    reference/values
    reference/guest
