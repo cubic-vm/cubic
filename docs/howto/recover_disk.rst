@@ -95,4 +95,4 @@ Related
 
 * :ref:`file locations` names every file of a VM instance
 * :ref:`console login` reaches a guest that still boots
-* :ref:`qemu not found` helps when no VM instance starts at all
+* :ref:`qemu detection` helps when no VM instance starts at all

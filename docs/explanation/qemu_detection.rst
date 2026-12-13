@@ -8,8 +8,8 @@ binaries and the UEFI firmware that boots a guest. Both are installed in a
 different place by every platform and every packager. This page explains how
 Cubic finds them and why it looks the way it does.
 
-:ref:`Install Cubic` lists the packages to install, :ref:`qemu not found` helps
-when the search fails, and :ref:`env vars` documents the variables named here.
+:ref:`Install Cubic` lists the packages to install and :ref:`env vars`
+documents the variables named here.
 
 One Search List
 ---------------
@@ -44,8 +44,16 @@ distribution that picks another one.
 
 QEMU and the distributions ship firmware descriptors instead, JSON files that
 state what each firmware image is and what it targets. Cubic collects them from
-the configuration directory of QEMU, from ``/etc/qemu/firmware`` and from the
-install prefix, and :ref:`qemu not found` lists that order in full.
+these directories, in this order:
+
+#. ``$XDG_CONFIG_HOME/qemu/firmware``, or ``~/.config/qemu/firmware`` when
+   ``XDG_CONFIG_HOME`` is not set
+#. ``/etc/qemu/firmware``
+#. ``<prefix>/share/qemu/firmware``
+#. ``<prefix>/share/firmware``
+#. ``<prefix>/firmware``
+
+Descriptors with the same file name count once, and the first directory wins.
 
 A descriptor is used when it maps a flash device with a UEFI interface and names
 a target that matches the architecture and the machine type of the VM instance,
@@ -108,13 +116,18 @@ and never checks that the file exists, so a typo turns this error into a QEMU
 startup failure later on.
 
 Prefer the first when a whole QEMU install lives somewhere unusual, and the
-second only when the descriptors themselves are unusable. :ref:`qemu not found`
-walks through both.
+second only when the descriptors themselves are unusable.
+
+A leftover descriptor in ``~/.config/qemu/firmware`` hides the one your
+distribution ships under the same name. When the firmware is missing although
+its package is installed, remove the stale copy there.
+
+When a VM instance fails to start, ``cubic log`` shows the directories Cubic
+searched and the QEMU install it found.
 
 Related
 -------
 
-* :ref:`qemu not found` when Cubic cannot start a VM instance
 * :ref:`Install Cubic` for the QEMU packages of each platform
 * :ref:`env vars` for the variables named here
 * :ref:`design` for what Cubic does with QEMU once it is found

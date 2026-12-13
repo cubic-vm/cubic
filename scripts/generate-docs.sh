@@ -60,7 +60,6 @@ Cubic
    howto/console_login
    howto/env_vars
    howto/proxy
-   howto/qemu_not_found
    howto/recover_disk
 
 .. toctree::
