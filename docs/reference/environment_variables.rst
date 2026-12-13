@@ -158,7 +158,7 @@ host has no effect.
 Related
 -------
 
-* :ref:`qemu detection` and how the overrides fit in
+* :ref:`qemu detection` for how Cubic finds QEMU and its firmware
 * :ref:`file locations` of VM instances and images
 * :ref:`forward env vars` of the host into a VM instance
 * :ref:`use a proxy` for image downloads

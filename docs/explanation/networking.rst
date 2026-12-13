@@ -102,4 +102,3 @@ Related
 * :ref:`port forward` to reach a service inside a guest
 * :ref:`first isolation` for a VM instance without network access
 * :ref:`security` for what loopback binding does and does not protect
-* :ref:`the machine` for the network device itself

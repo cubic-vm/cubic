@@ -11,7 +11,7 @@ Separation by QEMU
 
 A VM instance is a QEMU virtual machine, with hardware acceleration where your
 host offers it. Cubic relies on QEMU to keep the guest separate from your host,
-and gives the guest only a small set of virtio devices, see :ref:`the machine`.
+and gives the guest only a small set of devices, see :ref:`the machine`.
 With ``--isolate`` the guest is also kept off the network, see
 :ref:`first isolation`.
 
