@@ -69,7 +69,6 @@ Cubic
    reference/images
    reference/template
    reference/values
-   reference/guest
    reference/files
    reference/environment_variables
 

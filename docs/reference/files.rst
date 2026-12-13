@@ -56,8 +56,7 @@ Files in an Instance Directory
    * - ``known_hosts``
      - Host key of the guest for the OpenSSH client.
    * - ``cloud-init.iso``
-     - Seed image cloud-init reads on the first boot. Its content is listed in
-       :ref:`guest config`.
+     - Settings the guest reads on its first boot, such as the user account.
    * - ``qemu.pid``
      - Process id of QEMU. Present while the VM instance runs.
    * - ``run.log``

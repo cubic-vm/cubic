@@ -29,7 +29,7 @@ already carries the drivers.
    * - virtio disk
      - Disk image of the VM instance, in ``qcow2`` format.
    * - virtio disk
-     - cloud-init seed image, read on the first boot. See :ref:`guest config`.
+     - Settings the guest reads on its first boot, such as the user account.
    * - ``virtio-rng-pci``
      - Entropy, so early boot never stalls waiting for it. Cubic pins the
        builtin backend of QEMU, which works the same on every platform.
