@@ -64,7 +64,7 @@ something you want the guest to see, because the words arrive as one string:
 
 .. code-block::
 
-    $ cubic exec demo "grep 'hello world' /etc/motd"
+    $ cubic exec demo "grep 'Resolute Raccoon' /etc/os-release"
     $ cubic exec demo "echo \$HOME"
 
 Check the Result
@@ -75,7 +75,7 @@ on the host can act on it:
 
 .. code-block::
 
-    $ cubic exec demo -- test -f /etc/motd
+    $ cubic exec demo -- test -f /etc/os-release
     $ echo $?
     0
     $ cubic exec demo -- test -f /etc/cubic-tutorial

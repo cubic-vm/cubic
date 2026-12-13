@@ -19,7 +19,8 @@ Create an Isolated VM Instance
 .. code-block::
 
     $ cubic show sandbox
-    Running:    no
+    OS:         ubuntu:26.04
+    State:      stopped
     Arch:       x86-64
     vCPUs:      4
     Memory:     2048 M
@@ -27,7 +28,6 @@ Create an Isolated VM Instance
     Disk Total: 100 G
     User:       alice
     Isolated:   yes
-    SSH Port:   46831
 
 Try to Reach the Network
 ------------------------

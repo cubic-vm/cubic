@@ -15,7 +15,7 @@ Start One
     $ cubic run --rm --image ubuntu
     info: Using generated name grumpy-dragon
     alice@grumpy-dragon:~$ python3 --version
-    Python 3.13.7
+    Python 3.14.4
     alice@grumpy-dragon:~$ exit
     logout
 
@@ -28,7 +28,7 @@ lists it:
 .. code-block::
 
     $ cubic instances
-    Name   OS   Arch   vCPUs   Memory   Disk   Running
+    Name   OS   Arch   vCPUs   Memory   Disk   State
 
 Cubic deletes the VM instance whenever the session ends, so a dropped connection
 or a crash of the guest cleans up as well.

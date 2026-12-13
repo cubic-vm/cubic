@@ -24,12 +24,12 @@ See What You Created
 .. code-block::
 
     $ cubic instances
-    Name      OS             Arch     vCPUs   Memory      Disk   Running
-    example   ubuntu:26.04   x86-64       4   2048 M   1/100 G        no
+    Name      OS             Arch     vCPUs   Memory      Disk     State
+    example   ubuntu:26.04   x86-64       4   2048 M   1/100 G   stopped
 
-The VM instance exists but nothing runs yet, so ``Running`` is ``no``. Cubic
-picked the number of vCPUs and the memory from the resources of your host, so
-your values can differ.
+The VM instance exists but nothing runs yet, so its ``State`` is ``stopped``.
+Cubic picked the number of vCPUs and the memory from the resources of your
+host, so your values can differ.
 
 Every command can be shortened while the short form stays unique, so
 ``cubic in`` does the same as ``cubic instances``.
@@ -74,8 +74,8 @@ The VM instance keeps running after you leave it:
 .. code-block::
 
     $ cubic instances
-    Name      OS             Arch     vCPUs   Memory      Disk   Running
-    example   ubuntu:26.04   x86-64       4   2048 M   1/100 G       yes
+    Name      OS             Arch     vCPUs   Memory      Disk     State
+    example   ubuntu:26.04   x86-64       4   2048 M   1/100 G   running
 
 Next Steps
 ----------
