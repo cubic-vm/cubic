@@ -71,7 +71,7 @@ System Settings
      - ``noblock``. The root filesystem grows to the disk size in the
        background, so the first boot is not held up by it.
    * - ``ssh_keys``
-     - The ``ed25519`` host key Cubic pins, see :ref:`instance file`.
+     - The ``ed25519`` host key Cubic pins, see :ref:`ssh access`.
    * - ``timezone``
      - Time zone of the host at the time the VM instance is created. ``UTC``
        when the host does not report one.
@@ -96,4 +96,4 @@ Related
 
 * :ref:`security` and why the account has no password
 * :ref:`forward env vars` into a running guest
-* :ref:`instance file` where the settings of a VM instance live
+* :ref:`file locations` of the files of a VM instance

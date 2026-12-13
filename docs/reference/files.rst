@@ -42,8 +42,8 @@ Files in an Instance Directory
    * - File
      - Content
    * - ``instance.toml``
-     - Settings of the VM instance and the stored SSH host key of the guest.
-       Every field is listed in :ref:`instance file`.
+     - Settings of the VM instance and the pinned SSH host key of the guest.
+       Change them with ``cubic modify`` rather than by hand.
    * - ``machine.img``
      - Disk image in ``qcow2`` format, including its snapshots.
    * - ``ssh_client_key``
