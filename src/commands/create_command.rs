@@ -53,10 +53,10 @@ pub const DEFAULT_IMAGE: &str = "ubuntu";
 ///   Create a VM instance without network access:
 ///   $ cubic create --isolate -i ubuntu
 ///
-///   Create a VM instance from a template (command line arguments override the template):
+///   Create a VM instance from a VM template (command line arguments override the VM template):
 ///   $ cubic create --template ./my-template.toml
 ///
-///   Create a VM instance with network access from a template that isolates it:
+///   Create a VM instance with network access from a VM template that isolates it:
 ///   $ cubic create --template ./my-template.toml --no-isolate
 ///
 ///   Create a VM instance with a given name:
@@ -72,7 +72,7 @@ pub struct CreateCommand {
     /// Name of the virtual machine instance
     #[clap(id = "instance", value_name = "INSTANCE")]
     pub instance_name: Option<InstanceName>,
-    /// Template file with default values (e.g. --template ./my-template.toml)
+    /// VM template file with default values (e.g. --template ./my-template.toml)
     #[clap(short, long)]
     template: Option<String>,
     /// VM image name (e.g. 'debian:trixie', 'debian:latest' or 'debian', default: ubuntu)
@@ -99,7 +99,7 @@ pub struct CreateCommand {
     /// Isolate the VM instance from network
     #[clap(long, action = ArgAction::SetTrue, conflicts_with = "no_isolate")]
     isolate: bool,
-    /// Connect the VM instance to the network, even if the template isolates it
+    /// Connect the VM instance to the network, even if the VM template isolates it
     #[clap(long, action = ArgAction::SetTrue)]
     no_isolate: bool,
 }

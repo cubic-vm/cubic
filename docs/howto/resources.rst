@@ -74,5 +74,5 @@ disk:
 Related
 -------
 
-* :ref:`templates` to set these values for every new VM instance
+* :ref:`template file` to reuse these values for many VM instances
 * :ref:`port forward` with ``cubic modify``

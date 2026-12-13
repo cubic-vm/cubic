@@ -116,4 +116,4 @@ Related
 
 * :ref:`forward env vars` of the host into a VM instance
 * :ref:`copy files` in and out of a VM instance
-* :ref:`template file` to run commands on the first boot of every VM instance
+* :ref:`template file` to run the same commands in many VM instances
