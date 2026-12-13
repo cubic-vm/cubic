@@ -103,7 +103,9 @@ Network Proxy
 Cubic downloads images over HTTPS and honors the usual proxy variables. Each
 name also works in lower case, such as ``https_proxy``. The upper case name wins
 when both are set. The proxy has to be an HTTP proxy with a URL such as
-``http://proxy.example.com:3128``. SOCKS proxies are not supported.
+``http://proxy.example.com:3128``. SOCKS proxies are not supported. On macOS and
+Windows, a proxy entered in the system settings is used when these variables are
+not set.
 
 .. list-table::
    :header-rows: 1

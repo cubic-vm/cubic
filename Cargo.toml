@@ -21,7 +21,7 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 getrandom = { version = "0.4", features = ["sys_rng"] }
 iana-time-zone = "0.1"
 regex = "1"
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "system-proxy"] }
 russh = { version = "0.66", default-features = false, features = ["aws-lc-rs", "kex-mlkem", "rsa"] }
 russh-sftp = "4"
 serde = { version = "1", features = ["derive"] }
