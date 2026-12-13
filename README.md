@@ -76,7 +76,7 @@ Run `cubic --help` for the full list or read the
 - [Forwards ports](https://cubic-vm.org/docs/howto/ports.html), [copies files](https://cubic-vm.org/docs/howto/copy_files.html) and [executes commands](https://cubic-vm.org/docs/howto/exec.html) in a VM instance
 - Supports [VM templates](https://cubic-vm.org/docs/tutorial/templates.html), [snapshots](https://cubic-vm.org/docs/howto/snapshots.html) and [clones](https://cubic-vm.org/docs/reference/commands/clone.html) of VM instances
 - Runs [temporary](https://cubic-vm.org/docs/howto/temporary_vm.html) and [network isolated](https://cubic-vm.org/docs/tutorial/isolate.html) VM instances
-- Runs every VM instance as your normal user [without a privileged system service](https://cubic-vm.org/docs/explanation/security.html#no-privileged-system-service)
+- Runs every VM instance as your normal user [without a privileged system service](https://cubic-vm.org/docs/explanation/security.html#runs-as-your-user)
 - [Verifies every image](https://cubic-vm.org/docs/explanation/security.html#verified-distribution-images) and protects every VM instance with [its own SSH key](https://cubic-vm.org/docs/explanation/security.html#ssh-access)
 
 ## Supported Guest Images

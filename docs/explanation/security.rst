@@ -3,180 +3,69 @@
 Security
 ========
 
-Cubic is designed with three security goals in mind:
+This page explains how Cubic protects your host and your VM instances, and
+what to keep in mind when you use it.
 
-* **Protect the host from the guest.** A virtual machine may run untrusted or
-  even malicious software, so the guest must never be able to take control of
-  the host it runs on.
+Separation by QEMU
+------------------
 
-* **Protect your virtual machines from other users of the same computer.** One
-  user should not be able to watch or control the virtual machines of another.
-
-* **Protect your virtual machines from the network** the host is connected to.
-
-To meet these goals Cubic keeps the amount of trusted code small. It runs
-without a background service, it never asks for extra privileges, and it
-authenticates every connection that reaches a virtual machine.
+A VM instance is a QEMU virtual machine, with hardware acceleration where your
+host offers it. Cubic relies on QEMU to keep the guest separate from your host,
+and gives the guest only a small set of virtio devices, see :ref:`the machine`.
+With ``--isolate`` the guest is also kept off the network, see
+:ref:`first isolation`.
 
 .. _no privileged service:
 
-No Privileged System Service
-----------------------------
+Runs as Your User
+-----------------
 
-Many virtual machine managers rely on a background service that runs with
-system wide privileges. Cubic does not. Each time you run a cubic command it
-starts a short lived process that launches or stops a QEMU process owned by your
-own user account, and then it exits. Each running VM keeps one supervisor
-process beside QEMU, owned by the same user account.
+Cubic needs no background service and no extra privileges. A ``cubic`` command
+starts or stops a VM instance and then exits. A running VM instance consists of
+QEMU and a small Cubic process that manages it, and both run under your own user
+account. A VM instance therefore has no more rights on your host than you do.
 
-Because QEMU runs as your normal user with no extra rights, a guest that breaks
-out of its virtual machine cannot gain system wide privileges on the host. Any
-such escape stays inside your own user account, where the operating system keeps
-it isolated from other users in the usual way.
+.. _ssh access:
+
+Minimal Exposure
+----------------
+
+A running VM instance opens just one port on your host. It is the SSH port,
+which listens on localhost and accepts only connections that present the key
+of the VM instance. Each VM instance gets its own key and its account has no
+password, so there is nothing to guess. Any further port comes from a forward
+you set up yourself, and it stays on localhost too unless you choose another
+address.
+
+Cubic also pins the host key of the guest before the first boot, so every
+connection, even the first one, is checked. If the key ever changes, Cubic
+stops and asks you. Accept the new key only when you know why it changed, for
+example because you recreated the guest.
 
 .. _verified images:
 
 Verified Distribution Images
 ----------------------------
 
-Cubic only uses official images that come straight from each distribution.
-Before an image is used, Cubic compares it against the checksum that the distro
-publishes next to it, using either SHA256 or SHA512. If the value does not
-match, Cubic rejects the download and stops with an ``InvalidChecksum`` error.
+Cubic uses only the official images of each distribution and checks every
+download against the checksum the distribution publishes. A corrupted or altered
+image is rejected. Downloads use HTTPS with TLS 1.3 or newer and never fall
+back to plain HTTP. Both downloads and SSH connections use a post-quantum key
+exchange where the other side supports it.
 
-This guards against downloads that are corrupted or altered on the way to your
-machine. The verified image is cached and shared by every virtual machine of the
-same distribution and version, so it is fetched and checked once.
-See :ref:`file locations` for the cache directory of each platform.
+Keep in Mind
+------------
 
-
-Bound to Localhost
-------------------
-
-Every service that Cubic opens for a virtual machine, including the SSH port,
-the QEMU monitor, and the serial console, listens only on the loopback address
-``127.0.0.1``. None of them are reachable from the local network or from the
-internet.
-
-This already protects your virtual machines from outside attackers. A remote
-computer cannot connect to a service that listens only on loopback, so a virtual
-machine started with Cubic is never exposed to the network just by running.
-
-Loopback can still be reached by other people who are logged in to the same
-computer. Binding to ``127.0.0.1`` therefore keeps virtual machines off the
-network, but on its own it does not separate one local user from another. That
-separation comes from the authentication on each connection, which the sections
-below describe.
-
-Binding to loopback says nothing about the other direction. A guest still
-reaches the internet by default, so it can install packages, and ``--isolate``
-cuts that off for workloads that must stay contained. :ref:`networking` explains
-both directions.
-
-Port Forwarding
----------------
-
-Cubic can forward a port from the guest to the host so that a service
-running inside the guest becomes reachable from the host. You describe a forward
-as ``host_port:guest_port``, for example ``8000:80``, or as a single port such as
-``8000`` when the host and guest ports are the same. You can put a host address
-in front of it to choose where the port listens, for example ``0.0.0.0:8000``.
-
-This choice matters. When you leave the address out, Cubic binds the forwarded
-port to ``127.0.0.1``, so the service stays on loopback and keeps the protection
-described above. When you set the address to ``0.0.0.0`` or to a public address
-of the host, the service inside the guest becomes reachable from the local
-network and possibly from the internet.
-
-Only expose a port beyond loopback when you really mean to, and make sure the
-service behind it is meant to be public and is properly secured. A port opened
-on ``0.0.0.0`` gives an outside attacker a direct path into the guest.
-
-.. _ssh access:
-
-SSH Access
-----------
-
-For each new virtual machine Cubic creates a unique Ed25519 SSH key using the
-operating system's secure random generator. The matching public key is placed
-inside the guest during first boot, and the private key stays on the host
-together with the virtual machine. You connect over the loopback port that
-belongs to that machine.
-
-The intended way to reach a guest is SSH key authentication, which depends on
-holding the private key that Cubic stores alongside the virtual machine rather
-than on a password that could be guessed or shared.
-
-A new machine has no account password at all. The user account is created with a
-disabled password, so the SSH key is the only way in.
-
-This shapes how you use the serial console. The console shows the login prompt
-of the guest, and that prompt accepts only a password, so it stays closed until
-you set one from an SSH session. Set a password while SSH works if you want the
-console available as a way in later. See :ref:`console login` for the steps.
-
-Cubic also pins the host key of each guest. It generates the key with the VM
-instance and stores it in the machine's ``instance.toml`` file, and every
-connection compares against it, the same idea as a known hosts file kept per
-machine. Cubic also writes the pinned key to a ``known_hosts`` file next to it,
-so the SSH client of your host checks the same key.
-
-A key that does not match stops the connection. Cubic shows both fingerprints,
-points out that this may be a malicious attempt to take over the connection, and
-asks whether to trust the new key. Answering yes stores it, which is how you
-carry on after you recreated the guest yourself.
-
-.. _private control channels:
-
-Private QEMU Control Channels
------------------------------
-
-The QEMU monitor and the serial console talk to Cubic over Unix domain sockets
-inside the directory of the virtual machine. They stay off the network, and
-only your user can enter that directory, so another user on the same computer
-cannot drive your virtual machine.
-
-Keeping Instances Apart
------------------------
-
-Everything that belongs to a virtual machine, including its SSH private key, its
-control sockets, its disk images and its cloud-init seed image, is stored under
-your own data directory, which :ref:`file locations` names for each platform.
-Reaching a running machine means holding the SSH key or having access to the
-sockets that are kept inside it.
-
-What Cubic Does Not Protect Against
------------------------------------
-
-The goals above draw a line around what Cubic defends. These things sit outside
-it, and knowing that is part of using it safely.
-
-**Anything running as you.** The protection is between user accounts, not inside
-one. Any process of your own user can read the SSH private key, open the control
-sockets and read the disk image of every virtual machine you own, and can
-therefore reach every guest you can reach.
-
-**A port you publish yourself.** A forward bound to ``0.0.0.0`` or to a public
-address of the host puts the service inside the guest on the network, with
-whatever authentication that service brings and no more.
-
-**Data at rest.** Disk images, snapshots and SSH keys are stored as plain
-files. Anyone who can read your data directory, including a backup that
-leaves the machine, gets the contents of every VM instance. Use encryption on
-the host if that matters.
-
-**A mirror that serves a matching checksum.** Verification proves the image
-matches the checksum the distribution published next to it. It does not prove
-that either file came from the distribution. Verifying a distribution signature
-over the checksum file would, and would remove the need to trust the connection
-to the mirror at all. Cubic does not do that yet.
-
-**A network cut with ``--isolate``.** Isolation stops guest traffic. It is a
-containment feature rather than a boundary against a guest that has already
-broken out of QEMU.
+* A port forwarded with ``0.0.0.0`` or a public address of your host is
+  reachable from your network. Use it only for a service that is meant to be
+  public, see :ref:`port forward`.
+* Disk images and SSH keys are plain files in your data directory. Use disk
+  encryption on the host if they must stay private when the computer or a
+  backup leaves your hands.
 
 Security Issues
 ---------------
 
 If you believe you have found a security problem in Cubic, please report it
-privately as described in the ``SECURITY.md`` file.
+privately as described in the `security policy
+<https://github.com/cubic-vm/cubic/blob/main/SECURITY.md>`_.
