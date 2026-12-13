@@ -50,4 +50,4 @@ Related
 -------
 
 * :ref:`security` covers the SSH key and the disabled account password
-* :ref:`qemu not found` helps when a VM instance does not start at all
+* :ref:`qemu detection` helps when a VM instance does not start at all
