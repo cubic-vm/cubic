@@ -90,7 +90,6 @@ works.
 Related
 -------
 
-* :ref:`design` for the decisions behind this machine
 * :ref:`networking` for the network device and its forwards
 * :ref:`values` for the default vCPU and memory sizes
 * :ref:`recover disk` to read a disk image from the host

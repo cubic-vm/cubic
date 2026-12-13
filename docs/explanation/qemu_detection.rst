@@ -130,4 +130,3 @@ Related
 
 * :ref:`Install Cubic` for the QEMU packages of each platform
 * :ref:`env vars` for the variables named here
-* :ref:`design` for what Cubic does with QEMU once it is found
