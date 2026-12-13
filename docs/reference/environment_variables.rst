@@ -102,7 +102,8 @@ Network Proxy
 
 Cubic downloads images over HTTPS and honors the usual proxy variables. Each
 name also works in lower case, such as ``https_proxy``. The upper case name wins
-when both are set.
+when both are set. The proxy has to be an HTTP proxy with a URL such as
+``http://proxy.example.com:3128``. SOCKS proxies are not supported.
 
 .. list-table::
    :header-rows: 1
@@ -111,20 +112,31 @@ when both are set.
    * - Variable
      - Description
    * - ``HTTPS_PROXY``
-     - Proxy URL for HTTPS requests, such as ``http://proxy.example.com:3128``.
-       This is the one image downloads use.
-   * - ``HTTP_PROXY``
-     - Proxy URL for plain HTTP requests.
+     - Proxy URL for image downloads.
    * - ``ALL_PROXY``
-     - Proxy URL for both. A matching ``HTTP_PROXY`` or ``HTTPS_PROXY`` wins.
+     - Proxy URL used when ``HTTPS_PROXY`` is not set.
    * - ``NO_PROXY``
      - Comma separated list of hosts that bypass the proxy, such as
        ``localhost,10.0.0.0/8``. A single ``*`` bypasses the proxy for every
        host.
 
-``SSL_CERT_FILE`` and ``SSL_CERT_DIR`` have no effect, because Cubic ships its
-own root certificates. :ref:`use a proxy` covers the platform differences and
-what to do when a proxy terminates TLS itself.
+Cubic trusts the certificate authorities of the operating system. On Linux, two
+more variables change that:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Variable
+     - Description
+   * - ``SSL_CERT_FILE``
+     - File with certificates in PEM format that Cubic trusts instead of the
+       system store.
+   * - ``SSL_CERT_DIR``
+     - Colon separated list of directories with certificates that Cubic trusts
+       instead of the system store.
+
+:ref:`use a proxy` covers what to do when a proxy terminates TLS itself.
 
 Variables Cubic Sets
 --------------------
