@@ -268,8 +268,15 @@ pub enum Error {
     #[error("(web) {0}")]
     Web(#[source] reqwest::Error),
 
-    #[error("The server did not respond in time. Check your network and try again.")]
+    #[error(
+        "The server did not respond in time. Check your network and try again. If your network uses a proxy, set HTTPS_PROXY."
+    )]
     WebTimeout,
+
+    #[error(
+        "Could not connect to the server. Check your network and try again. If your network uses a proxy, set HTTPS_PROXY."
+    )]
+    WebConnect,
 
     // Parsing
     #[error("Arch '{0}' is not supported. Choose a supported arch: 'x86-64' or 'aarch64'.")]
@@ -336,6 +343,8 @@ impl From<reqwest::Error> for Error {
     fn from(error: reqwest::Error) -> Self {
         if error.is_timeout() {
             Error::WebTimeout
+        } else if error.is_connect() {
+            Error::WebConnect
         } else {
             Error::Web(error)
         }
