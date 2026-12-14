@@ -66,14 +66,25 @@ Add the Cargo bin directory to your ``PATH`` on Linux:
 Conda (Community Maintained)
 ----------------------------
 
-.. code-block::
-
-    conda install -c conda-forge cubic
-
 The `conda-forge package`_ is maintained by the community. It contains only
 Cubic, so set up QEMU and its UEFI firmware as shown in :ref:`install qemu`.
 
+Use your preferred Conda package manager (e.g. `Conda`_, `Pixi`_ or `mise`_)
+to install the package:
+
+.. code-block::
+
+    # Conda
+    conda install -c conda-forge cubic
+    # Pixi
+    pixi global install cubic
+    # mise
+    mise use --global conda:cubic
+
+.. _conda: https://docs.conda.io/projects/conda/en/stable/
 .. _conda-forge package: https://anaconda.org/conda-forge/cubic
+.. _mise: https://mise.jdx.dev/dev-tools/backends/conda.html
+.. _pixi: https://pixi.prefix.dev/
 
 .. _install qemu:
 

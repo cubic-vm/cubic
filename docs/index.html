@@ -160,6 +160,8 @@
     .store-link + .store-link { margin-left: 1.5em; }
     .panel-note { margin: 10px 0 0; color: var(--muted); }
     .cmd { position: relative; }
+    .cmd-label { margin: 12px 0 4px; color: var(--muted); }
+    .cmd-label:first-child { margin-top: 0; }
     pre {
       margin: 0;
       white-space: pre-wrap;
@@ -197,6 +199,7 @@
       .cta { justify-content: center; }
       .tabs { flex-wrap: wrap; justify-content: center; }
       .install pre { text-align: left; }
+      .install .cmd-label { text-align: left; }
     }
 
     /* Too narrow for one header line, stack the name over the tagline */
@@ -284,8 +287,19 @@ cargo install --locked cubic</code></pre>
           <a class="store-link" href="https://crates.io/crates/cubic" target="_blank" rel="noopener">View on crates.io</a>
         </div>
         <div class="panel" id="panel-conda" role="tabpanel" aria-labelledby="tab-conda" hidden>
+          <p class="cmd-label">Conda</p>
           <div class="cmd">
             <pre><code>conda install -c conda-forge cubic</code></pre>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+          <p class="cmd-label">Pixi</p>
+          <div class="cmd">
+            <pre><code>pixi global install cubic</code></pre>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+          <p class="cmd-label">mise</p>
+          <div class="cmd">
+            <pre><code>mise use --global conda:cubic</code></pre>
             <button class="copy" type="button" aria-label="Copy command">Copy</button>
           </div>
           <a class="store-link" href="docs/howto/install.html#install-qemu" target="_blank" rel="noopener">Install QEMU first</a>
