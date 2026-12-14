@@ -37,11 +37,20 @@ winget install cubic-vm.cubic
 
 **Cargo**
 
-Install rustup with your package manager or from
-[rustup.rs](https://rustup.rs). Then install Cubic:
+Cubic needs [QEMU and its UEFI firmware](https://cubic-vm.org/docs/howto/install.html#install-qemu)
+on the host. Get rustup from your package manager or
+[rustup.rs](https://rustup.rs), then install Cubic:
 ```
 rustup default stable
 cargo install --locked cubic
+```
+
+**Conda (community maintained)**
+
+Cubic needs [QEMU and its UEFI firmware](https://cubic-vm.org/docs/howto/install.html#install-qemu)
+on the host. Once they are in place, install Cubic:
+```
+conda install -c conda-forge cubic
 ```
 
 Then create your first VM instance with `cubic run -i ubuntu`.

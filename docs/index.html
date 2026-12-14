@@ -158,6 +158,7 @@
       color: var(--fg);
     }
     .store-link + .store-link { margin-left: 1.5em; }
+    .panel-note { margin: 10px 0 0; color: var(--muted); }
     .cmd { position: relative; }
     pre {
       margin: 0;
@@ -250,6 +251,7 @@
           <button class="tab" id="tab-macos" role="tab" aria-selected="false" aria-controls="panel-macos" type="button">Homebrew</button>
           <button class="tab" id="tab-windows" role="tab" aria-selected="false" aria-controls="panel-windows" type="button">Windows</button>
           <button class="tab" id="tab-cargo" role="tab" aria-selected="false" aria-controls="panel-cargo" type="button">Cargo</button>
+          <button class="tab" id="tab-conda" role="tab" aria-selected="false" aria-controls="panel-conda" type="button">Conda</button>
         </div>
         <div class="panel" id="panel-ubuntu" role="tabpanel" aria-labelledby="tab-ubuntu">
           <div class="cmd">
@@ -280,6 +282,15 @@ cargo install --locked cubic</code></pre>
           </div>
           <a class="store-link" href="https://rustup.rs" target="_blank" rel="noopener">Install rustup first</a>
           <a class="store-link" href="https://crates.io/crates/cubic" target="_blank" rel="noopener">View on crates.io</a>
+        </div>
+        <div class="panel" id="panel-conda" role="tabpanel" aria-labelledby="tab-conda" hidden>
+          <div class="cmd">
+            <pre><code>conda install -c conda-forge cubic</code></pre>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+          <a class="store-link" href="docs/howto/install.html#install-qemu" target="_blank" rel="noopener">Install QEMU first</a>
+          <a class="store-link" href="https://anaconda.org/conda-forge/cubic" target="_blank" rel="noopener">View on conda-forge</a>
+          <p class="panel-note">This package is maintained by the community.</p>
         </div>
       </section>
     </main>

@@ -41,23 +41,8 @@ QEMU is installed automatically as a dependency of the `winget package`_.
 Others (Cargo)
 --------------
 
-Cubic needs QEMU and its UEFI firmware on the host. Install them with your
-package manager:
-
-.. code-block::
-
-    # Debian/Ubuntu
-    sudo apt install qemu-system qemu-utils ovmf qemu-efi-aarch64
-    # Fedora/RHEL
-    sudo dnf install qemu-system-x86 qemu-img edk2-ovmf edk2-aarch64
-    # Arch Linux
-    sudo pacman -S qemu-full edk2-ovmf edk2-armvirt
-    # openSUSE
-    sudo zypper install qemu qemu-tools qemu-ovmf-x86_64 qemu-uefi-aarch64
-    # macOS
-    brew install qemu
-    # Windows
-    winget install SoftwareFreedomConservancy.QEMU
+Cubic needs QEMU and its UEFI firmware on the host. Set them up as shown in
+:ref:`install qemu` first.
 
 Install rustup with your package manager or from the `rustup website`_ to get
 a current Rust toolchain. Then build Cubic:
@@ -77,6 +62,41 @@ Add the Cargo bin directory to your ``PATH`` on Linux:
 
     echo 'export PATH="$PATH:$HOME/.cargo/bin"' >> ~/.profile
     source ~/.profile
+
+Conda (Community Maintained)
+----------------------------
+
+.. code-block::
+
+    conda install -c conda-forge cubic
+
+The `conda-forge package`_ is maintained by the community. It contains only
+Cubic, so set up QEMU and its UEFI firmware as shown in :ref:`install qemu`.
+
+.. _conda-forge package: https://anaconda.org/conda-forge/cubic
+
+.. _install qemu:
+
+Install QEMU
+------------
+
+The Cargo and Conda installs need QEMU and its UEFI firmware on the host.
+Install them with your package manager:
+
+.. code-block::
+
+    # Debian/Ubuntu
+    sudo apt install qemu-system qemu-utils ovmf qemu-efi-aarch64
+    # Fedora/RHEL
+    sudo dnf install qemu-system-x86 qemu-img edk2-ovmf edk2-aarch64
+    # Arch Linux
+    sudo pacman -S qemu-full edk2-ovmf edk2-armvirt
+    # openSUSE
+    sudo zypper install qemu qemu-tools qemu-ovmf-x86_64 qemu-uefi-aarch64
+    # macOS
+    brew install qemu
+    # Windows
+    winget install SoftwareFreedomConservancy.QEMU
 
 On Linux, add your user to the ``kvm`` group for hardware acceleration. The
 change becomes active after the next login:
