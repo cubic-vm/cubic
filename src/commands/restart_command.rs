@@ -29,16 +29,21 @@ impl Command for RestartCommand {
             kill: false,
             instances: self.instances.value.clone().into(),
         }
-        .run(context)
+        .stop(context)
         .await?;
-        commands::StartCommand {
+        let names = commands::StartCommand {
             qemu_args: None,
             accel: self.accel,
             wait: true,
             yes: commands::YesArg { value: false },
             instances: self.instances.value.clone().into(),
         }
-        .run(context)
-        .await
+        .start(context)
+        .await?;
+        if !names.is_empty() {
+            let names = names.join(", ");
+            context.get_console().print(&format!("Restarted {names}"));
+        }
+        Ok(0)
     }
 }

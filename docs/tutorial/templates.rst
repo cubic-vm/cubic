@@ -52,7 +52,9 @@ command line. Create two from the same file:
 .. code-block::
 
     $ cubic create dev-1 --template ./template.toml
+    Created dev-1 from ubuntu:26.04
     $ cubic create dev-2 --template ./template.toml
+    Created dev-2 from ubuntu:26.04
 
 See What the VM Template Did
 ----------------------------
@@ -93,6 +95,7 @@ change only what needs to differ, such as the number of vCPUs:
 .. code-block::
 
     $ cubic create dev-3 --template ./template.toml --cpus 4
+    Created dev-3 from ubuntu:26.04
 
 Clean Up
 --------

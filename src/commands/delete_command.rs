@@ -89,7 +89,7 @@ impl DeleteCommand {
             kill: matches!(target, ResourceName::Instance(_)),
             instances: vec![instance_name.clone()].into(),
         }
-        .run(context)
+        .stop(context)
         .await?;
 
         let instance = LoadInstanceAction::new().run(context, instance_name.as_str())?;
@@ -163,10 +163,11 @@ impl Command for DeleteCommand {
             return Ok(0);
         }
 
+        let mut deleted = Vec::new();
         let mut failed = false;
         for target in &targets {
             match Self::delete_target(context, target).await {
-                Ok(()) => console.debug(&format!("Deleted {target}")),
+                Ok(()) => deleted.push(target.to_string()),
                 Err(error) => {
                     console.error(&format!("Failed to delete {target}: {error}"));
                     failed = true;
@@ -174,11 +175,10 @@ impl Command for DeleteCommand {
             }
         }
 
-        if failed {
-            return Ok(1);
+        if !deleted.is_empty() {
+            console.print(&format!("Deleted {}", deleted.join(", ")));
         }
-        console.print("Successfully deleted all targets");
-        Ok(0)
+        Ok(failed.into())
     }
 }
 
@@ -288,6 +288,8 @@ mod tests {
 
         assert!(matches!(command.run(&context).await, Ok(1)));
         assert_eq!(recorders.count_snapshot_deletes(), 1);
+        let output = recorders.system.get_output();
+        assert!(output.ends_with("Deleted test/clean\n"));
     }
 
     #[tokio::test]

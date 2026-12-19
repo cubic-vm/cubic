@@ -63,6 +63,7 @@ impl Command for CloneCommand {
         let mut action = CreateInstanceAction::new();
         action.run(context, image_path, target, None, false).await?;
 
+        console.print(&format!("Cloned {} to {}", self.name, self.new_name));
         Ok(0)
     }
 }

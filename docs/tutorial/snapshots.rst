@@ -27,6 +27,7 @@ A snapshot is taken while the VM instance is stopped:
 .. code-block::
 
     $ cubic stop demo --wait
+    Stopped demo
     $ cubic snapshot demo/clean
     Created snapshot demo/clean
 
@@ -67,9 +68,10 @@ Roll It Back
 .. code-block::
 
     $ cubic stop demo --wait
+    Stopped demo
     $ cubic restore demo/clean --yes
     info: The instance is stopped and all changes since the snapshot are lost.
-    Successfully restored demo/clean
+    Restored demo/clean
 
 Look Again
 ----------

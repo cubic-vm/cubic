@@ -38,6 +38,8 @@ impl Command for RenameCommand {
 
         let mut renamed = LoadInstanceAction::new().run(context, self.new_name.as_str())?;
         ModifyInstanceAction::new().run(context, &mut renamed, |_| {})?;
+        let console = context.get_console();
+        console.print(&format!("Renamed {} to {}", self.old_name, self.new_name));
         Ok(0)
     }
 }
@@ -49,6 +51,7 @@ mod tests {
     use crate::models::Instance;
     use crate::platform::SystemMock;
     use std::str::FromStr;
+    use std::sync::Arc;
 
     #[tokio::test]
     async fn test_rename_rewrites_the_ssh_config_for_the_new_name() {
@@ -57,6 +60,7 @@ mod tests {
             name: "old".to_string(),
             ..Instance::default()
         }]);
+        let system = Arc::clone(builder.get_system());
         let context = builder.build();
 
         RenameCommand {
@@ -70,5 +74,6 @@ mod tests {
         let path = context.get_env().get_ssh_config_file("new");
         let config = context.get_system().read_file_to_string(&path).unwrap();
         assert!(config.starts_with("Host new new.cubic\n"));
+        assert_eq!(system.get_output(), "Renamed old to new\n");
     }
 }

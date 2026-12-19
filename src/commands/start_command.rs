@@ -45,6 +45,18 @@ pub struct StartCommand {
 
 impl Command for StartCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
+        let names = self.start(context).await?;
+        if self.wait && !names.is_empty() {
+            let names = names.join(", ");
+            context.get_console().print(&format!("Started {names}"));
+        }
+        Ok(0)
+    }
+}
+
+impl StartCommand {
+    /// Starts the instances and returns the names of those it launched.
+    pub async fn start(&self, context: &commands::Context) -> Result<Vec<String>> {
         let console = context.get_console();
         self.instances.require_names()?;
 
@@ -52,6 +64,7 @@ impl Command for StartCommand {
 
         // Launch virtual machine instances
         let mut instances = Vec::new();
+        let mut started = Vec::new();
         for name in &self.instances.value {
             let _lock = ResourceLock::acquire_instances(context, &[name.as_str()])?;
             let instance = &mut LoadInstanceAction::new().run(context, name.as_str())?;
@@ -89,6 +102,7 @@ impl Command for StartCommand {
                 if !launched {
                     return Err(Error::StartFailed(instance.name.clone()));
                 }
+                started.push(instance.name.clone());
             }
             instances.push(instance.clone());
         }
@@ -112,11 +126,9 @@ impl Command for StartCommand {
             }
         }
 
-        Ok(0)
+        Ok(started)
     }
-}
 
-impl StartCommand {
     fn build_vm_command(&self, context: &commands::Context, instance: &Instance) -> ProcessCommand {
         let mut command = ProcessCommand::new(context.get_system().get_current_exe());
         command.arg("vm").arg(&instance.name);

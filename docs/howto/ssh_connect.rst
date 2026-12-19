@@ -37,6 +37,7 @@ it for you. This command starts it and waits until it accepts connections:
 .. code-block::
 
     $ cubic start -w demo
+    Started demo
 
 The paths on this page are those of a Linux host. You can find the folder for
 your platform in :ref:`file locations`.

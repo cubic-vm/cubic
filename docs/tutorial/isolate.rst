@@ -13,6 +13,7 @@ Create an Isolated VM Instance
 .. code-block::
 
     $ cubic create sandbox --image ubuntu --isolate
+    Created sandbox from ubuntu:26.04
 
 ``cubic show`` reports the state:
 
@@ -51,13 +52,15 @@ Give the VM Instance Access
 .. code-block::
 
     $ cubic modify sandbox --no-isolate
-    info: Note: changes may require a restart to take effect.
+    info: Changes may require a restart to take effect.
+    Modified sandbox
 
 The switch applies on the next start, so restart the VM instance:
 
 .. code-block::
 
     $ cubic restart sandbox
+    Restarted sandbox
 
 ``cubic restart`` stops the VM instance and starts it again, which is what picks
 up the new setting.

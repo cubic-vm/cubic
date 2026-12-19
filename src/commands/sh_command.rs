@@ -40,7 +40,7 @@ impl Command for ShCommand {
             yes: commands::YesArg { value: false },
             instances: name.clone().into(),
         }
-        .run(context)
+        .start(context)
         .await?;
 
         let instance = LoadInstanceAction::new().run(context, name.as_str())?;

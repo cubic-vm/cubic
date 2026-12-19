@@ -40,7 +40,7 @@ impl Command for ConsoleCommand {
             yes: commands::YesArg { value: false },
             instances: self.instance.value.clone().into(),
         }
-        .run(context)
+        .start(context)
         .await?;
 
         let instance = LoadInstanceAction::new().run(context, self.instance.value.as_str())?;

@@ -65,12 +65,12 @@ impl Command for RestoreCommand {
             kill: true,
             instances: vec![instance_name.clone()].into(),
         }
-        .run(context)
+        .stop(context)
         .await?;
 
         qemu_img.restore_snapshot(&image, snapshot_name).await?;
 
-        console.print(&format!("Successfully restored {}", self.snapshot));
+        console.print(&format!("Restored {}", self.snapshot));
         Ok(0)
     }
 }
