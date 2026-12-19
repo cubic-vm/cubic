@@ -26,14 +26,11 @@ use std::time::Duration;
 ///   Start multiple VM instances
 ///   $ cubic start trixie noble
 ///
-///   Pass additional arguments to QEMU
-///   $ cubic start trixie --qemu-args="-sandbox on"
-///
 #[derive(Parser)]
 #[clap(verbatim_doc_comment)]
 pub struct StartCommand {
     /// Pass additional QEMU arguments
-    #[clap(long)]
+    #[clap(long, hide = true)]
     pub qemu_args: Option<String>,
     #[clap(flatten)]
     pub accel: commands::AccelArg,
