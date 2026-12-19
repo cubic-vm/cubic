@@ -179,14 +179,9 @@ impl CreateCommand {
     fn resolve_name(&self, context: &Context) -> InstanceName {
         self.instance_name.clone().unwrap_or_else(|| {
             // The generator is endless, so there is always a name.
-            let name = InstanceNameGenerator::new()
+            InstanceNameGenerator::new()
                 .find(|name| !context.has_instance(name.as_str()))
-                .unwrap();
-
-            context
-                .get_console()
-                .info(&format!("Using generated name {name}"));
-            name
+                .unwrap()
         })
     }
 
@@ -205,13 +200,16 @@ impl CreateCommand {
         }
 
         let template = self.read_template(context.get_system())?;
-        let image_name = self.resolve_image(template.as_ref()).unwrap_or_else(|| {
-            console.info(&format!("Using default image {DEFAULT_IMAGE}"));
-            DEFAULT_IMAGE.parse().unwrap()
-        });
+        let image_name = self.resolve_image(template.as_ref());
+        let is_default_image = image_name.is_none();
+        let image_name = image_name.unwrap_or_else(|| DEFAULT_IMAGE.parse().unwrap());
 
         // Fetch image
         let image = &ImageFactory::find_image(&image_name)?;
+        if self.instance_name.is_none() || is_default_image {
+            let image_name = image.get_image_name();
+            console.info(&format!("Using name '{name}' and image {image_name}"));
+        }
         let _image_lock = ResourceLock::acquire_image(context, image)?;
         ImageFetcher::new().fetch(context, image).await?;
 

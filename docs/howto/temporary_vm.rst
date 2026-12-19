@@ -13,7 +13,7 @@ Start One
 .. code-block::
 
     $ cubic run --rm --image ubuntu
-    info: Using generated name grumpy-dragon
+    info: Using name 'grumpy-dragon' and image ubuntu:26.04
     alice@grumpy-dragon:~$ python3 --version
     Python 3.14.4
     alice@grumpy-dragon:~$ exit
