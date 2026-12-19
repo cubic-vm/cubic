@@ -141,7 +141,7 @@ impl Command for ModifyCommand {
             instance.isolate = isolate;
             instance.hostfwd = hostfwd;
         })?;
-        console.print(&format!("Modified {}", instance.name));
+        console.notice(&format!("Modified {}", instance.name));
         Ok(0)
     }
 }

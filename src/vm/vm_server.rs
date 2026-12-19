@@ -120,7 +120,7 @@ impl<'a> VmServer<'a> {
         self.state.set(VmState::Stopping);
         let name = &self.instance.name;
         let console = self.context.get_console();
-        console.info(&format!("Stopping VM instance '{name}'"));
+        console.notice(&format!("Stopping VM instance '{name}'"));
         Ok(Value::Null)
     }
 
@@ -129,7 +129,7 @@ impl<'a> VmServer<'a> {
         self.state.set(VmState::Stopping);
         let name = &self.instance.name;
         let console = self.context.get_console();
-        console.info(&format!("Killing VM instance '{name}'"));
+        console.notice(&format!("Killing VM instance '{name}'"));
         Ok(Value::Null)
     }
 
@@ -140,7 +140,7 @@ impl<'a> VmServer<'a> {
     ) -> Result<Value> {
         monitor.add_hostfwd(&fwd).await?;
         let console = self.context.get_console();
-        console.info(&format!("Added port forward {fwd}"));
+        console.notice(&format!("Added port forward {fwd}"));
         Ok(Value::Null)
     }
 
@@ -151,7 +151,7 @@ impl<'a> VmServer<'a> {
     ) -> Result<Value> {
         monitor.remove_hostfwd(&fwd).await?;
         let console = self.context.get_console();
-        console.info(&format!("Removed port forward {fwd}"));
+        console.notice(&format!("Removed port forward {fwd}"));
         Ok(Value::Null)
     }
 
@@ -167,7 +167,7 @@ impl<'a> VmServer<'a> {
             self.state.set(VmState::Running);
             let name = &self.instance.name;
             let console = self.context.get_console();
-            console.info(&format!("Started VM instance '{name}'"));
+            console.notice(&format!("Started VM instance '{name}'"));
         }
     }
 }
@@ -285,7 +285,7 @@ mod tests {
 
             assert_eq!(reply, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}\n");
             assert!(get_qmp(&system).contains(command), "{command}");
-            assert_eq!(system.get_output(), format!("info: {log}\n"));
+            assert_eq!(system.get_output(), format!("{log}\n"));
         }
     }
 
@@ -328,7 +328,7 @@ mod tests {
         server.set_running();
         let reply = ask(&server, &get_state).await;
         assert!(reply.contains(r#""result":"running""#));
-        assert_eq!(system.get_output(), "info: Started VM instance 'test'\n");
+        assert_eq!(system.get_output(), "Started VM instance 'test'\n");
 
         ask(&server, &build_request("stop")).await;
         server.set_running();

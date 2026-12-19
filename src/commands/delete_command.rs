@@ -155,11 +155,12 @@ impl Command for DeleteCommand {
         let targets = self.get_targets();
 
         let is_image = |target: &&ResourceName| matches!(target, ResourceName::Image(_));
-        let only_images = targets.iter().all(is_image);
-        if !only_images {
-            console.info("Running instances are stopped before deletion.");
-        }
-        if !self.yes.value && !ConfirmDialog::new("Do you want to proceed?").confirm(console)? {
+        let question = if targets.iter().all(is_image) {
+            "Do you want to proceed?"
+        } else {
+            "Running instances are stopped before deletion.\nDo you want to proceed?"
+        };
+        if !self.yes.value && !ConfirmDialog::new(question).confirm(console)? {
             return Ok(0);
         }
 
@@ -176,7 +177,7 @@ impl Command for DeleteCommand {
         }
 
         if !deleted.is_empty() {
-            console.print(&format!("Deleted {}", deleted.join(", ")));
+            console.notice(&format!("Deleted {}", deleted.join(", ")));
         }
         Ok(failed.into())
     }

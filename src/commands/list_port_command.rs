@@ -61,8 +61,8 @@ impl Command for ListPortCommand {
         }
 
         if rule_count == 0 {
-            console.print("No port forwarding rules are configured.");
-            console.print("Add one with cubic modify <instance> --port <host_port>:<guest_port>");
+            console.notice("No port forwarding rules are configured.");
+            console.info("Add one with cubic modify <instance> --port <host_port>:<guest_port>");
             return Ok(0);
         }
 
@@ -81,7 +81,7 @@ mod tests {
 
     const NO_RULES: &str = "\
 No port forwarding rules are configured.
-Add one with cubic modify <instance> --port <host_port>:<guest_port>
+info: Add one with cubic modify <instance> --port <host_port>:<guest_port>
 ";
 
     #[tokio::test]

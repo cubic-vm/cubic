@@ -79,7 +79,7 @@ impl Command for StopCommand {
         let names = self.stop(context).await?;
         if self.wait && !names.is_empty() {
             let names = names.join(", ");
-            context.get_console().print(&format!("Stopped {names}"));
+            context.get_console().notice(&format!("Stopped {names}"));
         }
         Ok(0)
     }

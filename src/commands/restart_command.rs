@@ -42,7 +42,7 @@ impl Command for RestartCommand {
         .await?;
         if !names.is_empty() {
             let names = names.join(", ");
-            context.get_console().print(&format!("Restarted {names}"));
+            context.get_console().notice(&format!("Restarted {names}"));
         }
         Ok(0)
     }

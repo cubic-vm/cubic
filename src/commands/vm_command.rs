@@ -25,7 +25,7 @@ impl Command for VmCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
         let name = self.instance.value.as_str();
         let console = context.get_console();
-        console.info(&format!("Starting VM instance '{name}'"));
+        console.notice(&format!("Starting VM instance '{name}'"));
         let instance = LoadInstanceAction::new().run(context, name)?;
         let Some(server) = VmServer::bind(context, &instance)? else {
             return Ok(0);
@@ -34,7 +34,7 @@ impl Command for VmCommand {
         tokio::select! {
             result = action.run(context, &self.qemu_args, self.accel.value) => {
                 result?;
-                console.info(&format!("Stopped VM instance '{name}'"));
+                console.notice(&format!("Stopped VM instance '{name}'"));
                 Ok(0)
             }
             never = server.run() => match never {},

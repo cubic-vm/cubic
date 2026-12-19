@@ -39,7 +39,7 @@ impl Command for RenameCommand {
         let mut renamed = LoadInstanceAction::new().run(context, self.new_name.as_str())?;
         ModifyInstanceAction::new().run(context, &mut renamed, |_| {})?;
         let console = context.get_console();
-        console.print(&format!("Renamed {} to {}", self.old_name, self.new_name));
+        console.notice(&format!("Renamed {} to {}", self.old_name, self.new_name));
         Ok(0)
     }
 }

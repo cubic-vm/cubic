@@ -264,7 +264,7 @@ impl Command for CreateCommand {
     async fn run(&self, context: &Context) -> Result<u8> {
         let (name, image, _) = self.create(context, false).await?;
         let console = context.get_console();
-        console.print(&format!("Created {name} from {image}"));
+        console.notice(&format!("Created {name} from {image}"));
         Ok(0)
     }
 }

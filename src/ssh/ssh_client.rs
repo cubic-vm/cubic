@@ -198,11 +198,9 @@ impl<'a> SshClient<'a> {
 
         console.warn(&format!(
             "Connected to '{machine}' using a deprecated authentication method.\n\
-             Add the following cubic SSH key on '{machine}' to ~/.ssh/authorized_keys:"
+             Add the following cubic SSH key on '{machine}' to ~/.ssh/authorized_keys:\n\n\
+             {pubkey}"
         ));
-        console.print("");
-        console.print(&pubkey);
-        console.print("");
 
         Ok(())
     }
@@ -213,16 +211,16 @@ impl<'a> SshClient<'a> {
         let console = self.context.get_console();
         let checker = HostKeyChecker::new();
 
-        console.warn(&format!(
+        let message = format!(
             "The host key of instance '{machine}' does not match the stored key.\n\
              \x20 expected  {}\n\
              \x20 actual    {}\n\
-             This may be a malicious attempt to take over the connection to the guest.",
+             This may be a malicious attempt to take over the connection to the guest.\n\
+             Do you want to trust the new key and continue?",
             checker.get_fingerprint(pinned),
             checker.get_fingerprint(offered)
-        ));
-
-        ConfirmDialog::new("Do you want to trust the new key and continue?")
+        );
+        ConfirmDialog::new(&message)
             .confirm(console)
             .unwrap_or(false)
     }
