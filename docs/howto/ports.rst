@@ -16,6 +16,7 @@ port 80:
 .. code-block::
 
     $ cubic create webserver --image debian:trixie --port 8080:80
+    Created webserver from debian:13
 
 Start the VM Instance
 ----------------------
@@ -93,12 +94,16 @@ Add a forward for HTTPS:
 .. code-block::
 
     $ cubic modify webserver --port 8443:443
+    info: Changes may require a restart to take effect.
+    Modified webserver
 
 Remove the HTTP forward:
 
 .. code-block::
 
     $ cubic modify webserver --rm-port 8080:80
+    info: Changes may require a restart to take effect.
+    Modified webserver
 
 When the VM instance is running the command prints a note that changes may
 require a restart. It applies to the other settings of a VM instance, such as

@@ -13,6 +13,7 @@ vCPUs, memory and disk apply when a VM instance starts, so stop it first:
 .. code-block::
 
     $ cubic stop demo --wait
+    Stopped demo
 
 Change the Settings
 -------------------
@@ -20,15 +21,17 @@ Change the Settings
 .. code-block::
 
     $ cubic modify demo --cpus 2 --memory 2G --disk 200G
+    Modified demo
 
-The command is quiet. Every flag is optional, so a single value can be changed
-on its own. Modifying a running VM instance works too and reminds you that the
-change needs a restart:
+Every flag is optional, so a single value can be changed on its own. Modifying
+a running VM instance works too and reminds you that the change needs a
+restart:
 
 .. code-block::
 
     $ cubic modify demo --cpus 2
-    info: Note: changes may require a restart to take effect.
+    info: Changes may require a restart to take effect.
+    Modified demo
 
 Check the Result
 ----------------

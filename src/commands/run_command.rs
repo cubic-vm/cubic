@@ -77,7 +77,11 @@ impl RunCommand {
 
 impl Command for RunCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
-        let name = self.create_cmd.create(context, self.rm).await?;
+        let (name, image, is_chosen) = self.create_cmd.create(context, self.rm).await?;
+        if is_chosen {
+            let console = context.get_console();
+            console.info(&format!("Using name '{name}' and image {image}"));
+        }
 
         let sh = commands::ShCommand {
             target: Target::from_instance_name(name.clone()),

@@ -108,6 +108,7 @@ VM instance belong. ``cubic log`` shows its output:
 .. code-block::
 
     $ cubic create builder --image ubuntu --execute "sudo apt install -y build-essential"
+    Created builder from ubuntu:26.04
 
 :ref:`template file` sets the same thing with the ``run`` list.
 

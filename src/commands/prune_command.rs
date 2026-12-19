@@ -138,7 +138,7 @@ impl Command for PruneCommand {
 
             // Print size of deleted files
             let freed = DataSize::new(freed as usize).to_size();
-            console.print(&format!("Successfully freed {freed} of disk space."));
+            console.print(&format!("Freed {freed} of disk space"));
         }
 
         Ok(0)
@@ -323,6 +323,8 @@ mod tests {
                 .add_file("/cache/instances/test/user-data.img", &[0; 1024]),
         );
 
-        assert!(run_prune(builder).await.contains("frees 2048 B"));
+        let output = run_prune(builder).await;
+        assert!(output.contains("frees 2048 B"));
+        assert!(output.ends_with("Freed 2048 B of disk space\n"));
     }
 }

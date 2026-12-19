@@ -15,6 +15,7 @@ Create the VM Instance
 .. code-block::
 
     $ cubic create example --image ubuntu
+    Created example from ubuntu:26.04
 
 The first run downloads the Ubuntu image, so the command takes a moment.
 

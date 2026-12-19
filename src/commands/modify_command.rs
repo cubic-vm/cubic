@@ -83,7 +83,7 @@ impl Command for ModifyCommand {
             for fwd in &self.port {
                 vm.add_port_forward(fwd).await?;
             }
-            console.info("Note: changes may require a restart to take effect.");
+            console.info("Changes may require a restart to take effect.");
         }
 
         if let Some(cpus) = &self.cpus {
@@ -141,6 +141,7 @@ impl Command for ModifyCommand {
             instance.isolate = isolate;
             instance.hostfwd = hostfwd;
         })?;
+        console.print(&format!("Modified {}", instance.name));
         Ok(0)
     }
 }
@@ -156,7 +157,7 @@ mod tests {
     const GIB: usize = 1024 * 1024 * 1024;
 
     #[tokio::test]
-    async fn test_modify_stopped_instance_prints_nothing() {
+    async fn test_modify_stopped_instance_confirms_the_change() {
         let builder = ContextBuilder::new(SystemMock::new());
         builder.add_instances(vec![Instance {
             name: "test".to_string(),
@@ -173,7 +174,7 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(system.get_output(), "");
+        assert_eq!(system.get_output(), "Modified test\n");
     }
 
     #[tokio::test]
@@ -195,7 +196,7 @@ mod tests {
             .await
             .unwrap();
 
-        let expected = "info: Note: changes may require a restart to take effect.\n";
+        let expected = "info: Changes may require a restart to take effect.\nModified test\n";
         assert_eq!(system.get_output(), expected);
     }
 

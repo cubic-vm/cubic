@@ -16,6 +16,7 @@ guest never write to it at the same time:
 .. code-block::
 
     $ cubic stop demo --wait
+    Stopped demo
 
 Locate the Disk Image
 ---------------------

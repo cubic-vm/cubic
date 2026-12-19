@@ -76,6 +76,18 @@ impl StopCommand {
 
 impl Command for StopCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
+        let names = self.stop(context).await?;
+        if self.wait && !names.is_empty() {
+            let names = names.join(", ");
+            context.get_console().print(&format!("Stopped {names}"));
+        }
+        Ok(0)
+    }
+}
+
+impl StopCommand {
+    /// Stops the instances and returns the names of those that were running.
+    pub async fn stop(&self, context: &commands::Context) -> Result<Vec<String>> {
         if !self.all.value {
             self.instances.require_names()?;
         }
@@ -117,7 +129,7 @@ impl Command for StopCommand {
             Self::wait_or_kill(context, &stopping, STOP_TIMEOUT).await?;
         }
 
-        Ok(0)
+        Ok(stopping.into_iter().map(|instance| instance.name).collect())
     }
 }
 

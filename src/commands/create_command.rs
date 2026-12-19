@@ -185,9 +185,13 @@ impl CreateCommand {
         })
     }
 
-    /// Creates the instance and returns the name it runs under, which the
-    /// caller needs when cubic generated it.
-    pub async fn create(&self, context: &Context, auto_remove: bool) -> Result<InstanceName> {
+    /// Creates the instance and returns its name and image, and whether cubic
+    /// chose either of them for the user.
+    pub async fn create(
+        &self,
+        context: &Context,
+        auto_remove: bool,
+    ) -> Result<(InstanceName, String, bool)> {
         let console = context.get_console();
         let env = context.get_env();
 
@@ -206,10 +210,6 @@ impl CreateCommand {
 
         // Fetch image
         let image = &ImageFactory::find_image(&image_name)?;
-        if self.instance_name.is_none() || is_default_image {
-            let image_name = image.get_image_name();
-            console.info(&format!("Using name '{name}' and image {image_name}"));
-        }
         let _image_lock = ResourceLock::acquire_image(context, image)?;
         ImageFetcher::new().fetch(context, image).await?;
 
@@ -255,13 +255,16 @@ impl CreateCommand {
             .run(context, image_path, instance, Some(&disk), auto_remove)
             .await?;
 
-        Ok(name)
+        let is_chosen = self.instance_name.is_none() || is_default_image;
+        Ok((name, image.get_image_name(), is_chosen))
     }
 }
 
 impl Command for CreateCommand {
     async fn run(&self, context: &Context) -> Result<u8> {
-        self.create(context, false).await?;
+        let (name, image, _) = self.create(context, false).await?;
+        let console = context.get_console();
+        console.print(&format!("Created {name} from {image}"));
         Ok(0)
     }
 }
