@@ -54,7 +54,7 @@ impl Command for SnapshotCommand {
 
         context
             .get_console()
-            .print(&format!("Created snapshot {}", self.snapshot));
+            .notice(&format!("Created snapshot {}", self.snapshot));
         Ok(0)
     }
 }

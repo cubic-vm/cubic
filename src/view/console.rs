@@ -39,7 +39,7 @@ impl Console {
         let stderr_tty = system.is_terminal(Stream::Stderr);
         let color = system.read_env_var("NO_COLOR").is_none();
         Arc::new(Self {
-            is_tty: stdout_tty,
+            is_tty: stderr_tty,
             unicode: Self::detect_unicode(system.as_ref()),
             stdout_styler: Styler::new(color && stdout_tty),
             stderr_styler: Styler::new(color && stderr_tty),
@@ -100,7 +100,7 @@ impl Console {
             .collect::<Vec<String>>()
             .join("\n");
         self.system
-            .write(Stream::Stdout, &self.redraw(&current, &frame));
+            .write(Stream::Stderr, &self.redraw(&current, &frame));
         *current = frame;
     }
 
@@ -113,7 +113,7 @@ impl Console {
         let clear = self.redraw(&frame, "");
         self.paused.store(paused, Ordering::Relaxed);
         self.system
-            .write(Stream::Stdout, &(clear + &self.redraw("", &frame)));
+            .write(Stream::Stderr, &(clear + &self.redraw("", &frame)));
     }
 
     fn emit(&self, stream: Stream, msg: &str, style: Option<(&str, Color)>) {
@@ -132,14 +132,14 @@ impl Console {
         let frame = self.frame.lock().unwrap();
         let clear = self.redraw(&frame, "");
         let draw = self.redraw("", &frame);
-        if matches!(stream, Stream::Stdout) {
+        if matches!(stream, Stream::Stderr) {
             self.system
-                .write(Stream::Stdout, &format!("{clear}{text}\n{draw}"));
+                .write(Stream::Stderr, &format!("{clear}{text}\n{draw}"));
         } else {
-            // stderr can't share the stdout write, so the frame is drawn around it.
-            self.system.write(Stream::Stdout, &clear);
+            // stdout can't share the stderr write, so the frame is drawn around it.
+            self.system.write(Stream::Stderr, &clear);
             self.system.write(stream, &format!("{text}\n"));
-            self.system.write(Stream::Stdout, &draw);
+            self.system.write(Stream::Stderr, &draw);
         }
     }
 
@@ -160,13 +160,19 @@ impl Console {
 
     pub fn debug(&self, msg: &str) {
         if self.get_verbosity() >= Self::DEBUG_VERBOSITY {
-            self.emit(Stream::Stdout, msg, Some(("debug:", Color::Green)));
+            self.emit(Stream::Stderr, msg, Some(("debug:", Color::Green)));
         }
     }
 
     pub fn info(&self, msg: &str) {
         if self.get_verbosity() >= Self::INFO_VERBOSITY {
-            self.emit(Stream::Stdout, msg, Some(("info:", Color::Blue)));
+            self.emit(Stream::Stderr, msg, Some(("info:", Color::Blue)));
+        }
+    }
+
+    pub fn notice(&self, msg: &str) {
+        if self.get_verbosity() >= Self::INFO_VERBOSITY {
+            self.emit(Stream::Stderr, msg, None);
         }
     }
 
@@ -282,6 +288,27 @@ mod tests {
         console.restore_title();
 
         assert_eq!(system.get_output(), "\x1b[22;0t\x1b]0;a\x07\x1b[23;0t");
+    }
+
+    #[test]
+    fn test_quiet_steps_hide_messages_but_keep_data() {
+        let write_all = |verbosity: i8| {
+            let system = Arc::new(SystemMock::new());
+            let console = Console::new(system.clone());
+            console.set_verbosity(verbosity);
+            console.debug("d");
+            console.info("i");
+            console.notice("n");
+            console.warn("w");
+            console.error("e");
+            console.print("p");
+            system.get_output()
+        };
+
+        assert_eq!(write_all(1), "debug: d\ninfo: i\nn\nwarn: w\nerror: e\np\n");
+        assert_eq!(write_all(0), "info: i\nn\nwarn: w\nerror: e\np\n");
+        assert_eq!(write_all(-1), "warn: w\nerror: e\np\n");
+        assert_eq!(write_all(-2), "error: e\np\n");
     }
 
     #[test]

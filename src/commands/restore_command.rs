@@ -52,9 +52,9 @@ impl Command for RestoreCommand {
             return Err(Error::SnapshotNotFound(self.snapshot.to_string()));
         }
 
-        console.info("The instance is stopped and all changes since the snapshot are lost.");
-
-        if !self.yes.value && !ConfirmDialog::new("Do you want to proceed?").confirm(console)? {
+        let question = "The instance is stopped and all changes since the snapshot are lost.\n\
+                        Do you want to proceed?";
+        if !self.yes.value && !ConfirmDialog::new(question).confirm(console)? {
             return Ok(0);
         }
 
@@ -70,7 +70,7 @@ impl Command for RestoreCommand {
 
         qemu_img.restore_snapshot(&image, snapshot_name).await?;
 
-        console.print(&format!("Restored {}", self.snapshot));
+        console.notice(&format!("Restored {}", self.snapshot));
         Ok(0)
     }
 }

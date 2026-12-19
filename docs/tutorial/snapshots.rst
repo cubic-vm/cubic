@@ -70,7 +70,6 @@ Roll It Back
     $ cubic stop demo --wait
     Stopped demo
     $ cubic restore demo/clean --yes
-    info: The instance is stopped and all changes since the snapshot are lost.
     Restored demo/clean
 
 Look Again

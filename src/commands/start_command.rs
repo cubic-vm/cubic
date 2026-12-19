@@ -48,7 +48,7 @@ impl Command for StartCommand {
         let names = self.start(context).await?;
         if self.wait && !names.is_empty() {
             let names = names.join(", ");
-            context.get_console().print(&format!("Started {names}"));
+            context.get_console().notice(&format!("Started {names}"));
         }
         Ok(0)
     }
@@ -174,7 +174,7 @@ impl StartCommand {
             .ok_or_else(|| Error::NotEnoughHostResources(instance.name.clone()))?;
         let cpus = cpus.min(instance.cpus).min(host_cpus).max(MIN_CPUS);
 
-        console.warn(&format!(
+        let message = format!(
             "Instance '{}' requests {} vCPUs and {} but the host has {} vCPUs and {} available.\nIt can be started with {} vCPUs and {} instead.",
             instance.name,
             instance.cpus,
@@ -183,9 +183,16 @@ impl StartCommand {
             DataSize::new(available).to_size(),
             cpus,
             mem.to_size(),
-        ));
+        );
 
-        if self.yes.value || ConfirmDialog::new("Reduce and start?").confirm(console)? {
+        let question = format!("{message}\nReduce and start?");
+        let reduce = if self.yes.value {
+            console.warn(&message);
+            true
+        } else {
+            ConfirmDialog::new(&question).confirm(console)?
+        };
+        if reduce {
             ModifyInstanceAction::new().run(context, instance, |instance| {
                 instance.cpus = cpus;
                 instance.mem = mem;

@@ -80,7 +80,7 @@ impl Command for PruneCommand {
             && !system.exists_path(&cache_file)
             && !system.exists_path(&legacy_dir)
         {
-            console.print("Nothing to prune");
+            console.notice("Nothing to prune");
             return Ok(0);
         }
 
@@ -94,12 +94,9 @@ impl Command for PruneCommand {
             .fold(0, |total, path| total + system.get_path_size(path));
         let total = DataSize::new(bytes as usize).to_size();
 
-        // Print size of files to be deleted
-        console.print(&format!("Pruning frees {total} of disk space.\n"));
-
-        if self.yes.value
-            || ConfirmDialog::new("Are you sure you want to continue?").confirm(console)?
-        {
+        let question =
+            format!("Pruning frees {total} of disk space.\nAre you sure you want to continue?");
+        if self.yes.value || ConfirmDialog::new(&question).confirm(console)? {
             // Delete files
             let mut freed = system.get_path_size(&cache_file) + system.get_path_size(&legacy_dir);
             system.remove_file(&cache_file).ok();
@@ -138,7 +135,7 @@ impl Command for PruneCommand {
 
             // Print size of deleted files
             let freed = DataSize::new(freed as usize).to_size();
-            console.print(&format!("Freed {freed} of disk space"));
+            console.notice(&format!("Freed {freed} of disk space"));
         }
 
         Ok(0)
@@ -324,7 +321,6 @@ mod tests {
         );
 
         let output = run_prune(builder).await;
-        assert!(output.contains("frees 2048 B"));
         assert!(output.ends_with("Freed 2048 B of disk space\n"));
     }
 }
