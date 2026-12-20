@@ -1,6 +1,6 @@
 use crate::error::Result;
 use crate::vm::VmPort;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 const JSONRPC_VERSION: &str = "2.0";
@@ -49,7 +49,13 @@ impl VmMethod {
 pub enum VmMessage {
     Request {
         jsonrpc: String,
-        id: Value,
+        // Absent for a notification, which gets no reply
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "VmMessage::deserialize_id"
+        )]
+        id: Option<Value>,
         method: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         params: Option<Value>,
@@ -72,7 +78,7 @@ impl VmMessage {
         let params = value.get_mut("params").map(Value::take);
         Ok(VmMessage::Request {
             jsonrpc: JSONRPC_VERSION.to_string(),
-            id: ID.into(),
+            id: Some(ID.into()),
             method: value["method"].as_str().unwrap_or_default().to_string(),
             params,
         })
@@ -95,5 +101,19 @@ impl VmMessage {
                 message: message.to_string(),
             },
         }
+    }
+
+    pub fn is_valid_id(id: &Option<Value>) -> bool {
+        let Some(id) = id else {
+            return true;
+        };
+        id.is_null() || id.is_string() || id.is_i64() || id.is_u64()
+    }
+
+    // Keeps an explicit null id apart from a missing one
+    fn deserialize_id<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Option<Value>, D::Error> {
+        Value::deserialize(deserializer).map(Some)
     }
 }
