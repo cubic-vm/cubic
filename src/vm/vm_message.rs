@@ -78,18 +78,18 @@ impl VmMessage {
         })
     }
 
-    pub fn build_result(result: Value) -> Self {
+    pub fn build_result(id: Value, result: Value) -> Self {
         VmMessage::Result {
             jsonrpc: JSONRPC_VERSION.to_string(),
-            id: ID.into(),
+            id,
             result,
         }
     }
 
-    pub fn build_error(code: i64, message: &str) -> Self {
+    pub fn build_error(id: Value, code: i64, message: &str) -> Self {
         VmMessage::Error {
             jsonrpc: JSONRPC_VERSION.to_string(),
-            id: ID.into(),
+            id,
             error: VmError {
                 code,
                 message: message.to_string(),

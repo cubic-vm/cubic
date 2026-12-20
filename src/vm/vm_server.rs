@@ -67,14 +67,16 @@ impl<'a> VmServer<'a> {
                 return;
             }
             let response = match serde_json::from_str(&line) {
-                Ok(VmMessage::Request { method, params, .. }) => {
+                Ok(VmMessage::Request {
+                    id, method, params, ..
+                }) if id.is_null() || id.is_string() || id.is_i64() || id.is_u64() => {
                     match VmMethod::build(method, params) {
-                        Ok(method) => self.answer_request(method).await,
-                        Err(_) => VmMessage::build_error(INVALID_PARAMS, "Invalid params"),
+                        Ok(method) => self.answer_request(id, method).await,
+                        Err(_) => VmMessage::build_error(id, INVALID_PARAMS, "Invalid params"),
                     }
                 }
-                Ok(_) => VmMessage::build_error(INVALID_REQUEST, "Invalid Request"),
-                Err(_) => VmMessage::build_error(PARSE_ERROR, "Parse error"),
+                Ok(_) => VmMessage::build_error(Value::Null, INVALID_REQUEST, "Invalid Request"),
+                Err(_) => VmMessage::build_error(Value::Null, PARSE_ERROR, "Parse error"),
             };
             let Ok(mut reply) = serde_json::to_string(&response) else {
                 return;
@@ -86,7 +88,7 @@ impl<'a> VmServer<'a> {
         }
     }
 
-    async fn answer_request(&self, method: VmMethod) -> VmMessage {
+    async fn answer_request(&self, id: Value, method: VmMethod) -> VmMessage {
         let socket = self.context.get_env().get_qemu_socket(&self.instance.name);
         let monitor = &mut self.context.get_monitor(socket, &self.instance);
         let result = match method {
@@ -103,14 +105,14 @@ impl<'a> VmServer<'a> {
                 self.remove_port_forward(monitor, fwd).await
             }
             VmMethod::Unknown => {
-                return VmMessage::build_error(METHOD_NOT_FOUND, "Method not found");
+                return VmMessage::build_error(id, METHOD_NOT_FOUND, "Method not found");
             }
         };
         match result {
-            Ok(value) => VmMessage::build_result(value),
+            Ok(value) => VmMessage::build_result(id, value),
             Err(e) => {
                 self.context.get_console().error(&e.to_string());
-                VmMessage::build_error(SERVER_ERROR, &Self::get_cause(e))
+                VmMessage::build_error(id, SERVER_ERROR, &Self::get_cause(e))
             }
         }
     }
@@ -297,20 +299,30 @@ mod tests {
             .unwrap();
         let lines = [
             "not json",
-            r#"{"jsonrpc":"2.0","id":1,"method":"jump","params":{"x":1}}"#,
-            r#"{"jsonrpc":"2.0","id":1,"method":"add-port-forward","params":{}}"#,
-            r#"{"jsonrpc":"2.0","id":1,"method":"get-api-version"}"#,
+            r#"{"jsonrpc":"2.0","id":5,"result":null}"#,
+            r#"{"jsonrpc":"2.0","id":1.5,"method":"get-api-version"}"#,
+            r#"{"jsonrpc":"2.0","id":7,"method":"jump","params":{"x":1}}"#,
+            r#"{"jsonrpc":"2.0","id":"abc","method":"add-port-forward","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":-9,"method":"get-api-version"}"#,
             &"x".repeat(MAX_REQUEST as usize),
         ];
 
         let reply = ask(&server, &format!("{}\n", lines.join("\n"))).await;
 
         let replies: Vec<&str> = reply.lines().collect();
-        assert_eq!(replies.len(), 4);
-        for (reply, code) in replies.iter().zip([-32700, -32601, -32602]) {
-            assert!(reply.contains(&format!(r#""code":{code}"#)), "{reply}");
+        assert_eq!(replies.len(), 6);
+        let errors = [
+            ("null", -32700),
+            ("null", -32600),
+            ("null", -32600),
+            ("7", -32601),
+            (r#""abc""#, -32602),
+        ];
+        for (reply, (id, code)) in replies.iter().zip(errors) {
+            let expected = format!(r#""id":{id},"error":{{"code":{code}"#);
+            assert!(reply.contains(&expected), "{reply}");
         }
-        assert_eq!(replies[3], r#"{"jsonrpc":"2.0","id":1,"result":1}"#);
+        assert_eq!(replies[5], r#"{"jsonrpc":"2.0","id":-9,"result":1}"#);
         assert!(get_qmp(&system).is_empty());
     }
 
