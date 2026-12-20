@@ -7,6 +7,7 @@ mod error;
 mod generate_image_list_app;
 mod image;
 mod instance;
+mod jsonrpc;
 mod models;
 mod platform;
 mod qemu;

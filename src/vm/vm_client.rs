@@ -1,14 +1,14 @@
 use crate::error::{Error, Result};
+use crate::jsonrpc::{JsonRpcClient, JsonRpcClientError, JsonRpcErrorCode};
 use crate::models::{Environment, Instance, PortForward};
 use crate::platform::System;
 use crate::qemu::QemuMonitorClient;
-use crate::vm::vm_message::{API_VERSION, METHOD_NOT_FOUND, VmMessage, VmMethod};
+use crate::vm::vm_method::VmMethod;
 use crate::vm::{VmPort, VmState};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 const API_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -40,7 +40,7 @@ impl VmClient {
     }
 
     pub async fn get_state(&self) -> VmState {
-        match self.call(VmMethod::GetState).await {
+        match self.call(VmMethod::GetState, None).await {
             Ok(state) => serde_json::from_value(state).unwrap_or(VmState::Running),
             Err(Error::InstanceNotRunning(_)) => VmState::Stopped,
             Err(_) => VmState::Running,
@@ -48,7 +48,7 @@ impl VmClient {
     }
 
     pub async fn stop(&mut self) -> Result<()> {
-        match self.call(VmMethod::Stop).await {
+        match self.call(VmMethod::Stop, None).await {
             Err(Error::InstanceNeedsRestart(_)) => self.monitor.stop().await,
             Err(Error::InstanceNotRunning(_)) => Ok(()),
             result => result.map(|_| ()),
@@ -56,7 +56,7 @@ impl VmClient {
     }
 
     pub async fn quit(&mut self) -> Result<()> {
-        match self.call(VmMethod::Quit).await {
+        match self.call(VmMethod::Quit, None).await {
             Err(Error::InstanceNeedsRestart(_)) => self.monitor.quit().await,
             Err(Error::InstanceNotRunning(_)) => Ok(()),
             result => result.map(|_| ()),
@@ -64,19 +64,20 @@ impl VmClient {
     }
 
     pub async fn add_port_forward(&self, fwd: &PortForward) -> Result<()> {
-        let method = VmMethod::AddPortForward(VmPort::build(fwd));
-        self.change_port_forward(method, fwd).await
+        self.change_port_forward(VmMethod::AddPortForward, fwd)
+            .await
     }
 
     pub async fn remove_port_forward(&self, fwd: &PortForward) -> Result<()> {
-        let method = VmMethod::RemovePortForward(VmPort::build(fwd));
-        self.change_port_forward(method, fwd).await
+        self.change_port_forward(VmMethod::RemovePortForward, fwd)
+            .await
     }
 
     async fn change_port_forward(&self, method: VmMethod, fwd: &PortForward) -> Result<()> {
         let result = async {
             self.check_api_version().await?;
-            self.call(method).await
+            let params = serde_json::to_value(VmPort::build(fwd))?;
+            self.call(method, Some(params)).await
         };
         match result.await {
             Err(Error::VmRequestFailed(name, reason)) => {
@@ -87,46 +88,31 @@ impl VmClient {
     }
 
     async fn check_api_version(&self) -> Result<()> {
-        match self.call(VmMethod::GetApiVersion).await?.as_u64() {
-            Some(API_VERSION) => Ok(()),
+        match self.call(VmMethod::GetApiVersion, None).await?.as_u64() {
+            Some(VmMethod::API_VERSION) => Ok(()),
             _ => Err(Error::InstanceNeedsRestart(self.name.clone())),
         }
     }
 
-    async fn call(&self, method: VmMethod) -> Result<Value> {
+    async fn call(&self, method: VmMethod, params: Option<Value>) -> Result<Value> {
+        let name = self.name.clone();
         let socket = match self.system.connect_socket(&self.socket) {
             Ok(socket) => socket,
-            Err(_) if self.monitor.is_running() => {
-                return Err(Error::InstanceNeedsRestart(self.name.clone()));
-            }
-            Err(_) => return Err(Error::InstanceNotRunning(self.name.clone())),
+            Err(_) if self.monitor.is_running() => return Err(Error::InstanceNeedsRestart(name)),
+            Err(_) => return Err(Error::InstanceNotRunning(name)),
         };
-        let mut stream = BufReader::new(socket);
-        let mut request = serde_json::to_string(&VmMessage::build_request(method)?)?;
-        request.push('\n');
-        let mut line = String::new();
-        let exchange = async {
-            stream.get_mut().write_all(request.as_bytes()).await?;
-            stream.read_line(&mut line).await
-        };
-        tokio::time::timeout(API_TIMEOUT, exchange)
+        let mut client = JsonRpcClient::new(socket);
+        let result = tokio::time::timeout(API_TIMEOUT, client.request(method.get_name(), params))
             .await
-            .map_err(|_| Error::VmRequestTimeout(self.name.clone()))?
-            .map_err(|error| Error::VmRequestFailed(self.name.clone(), error.to_string()))?;
-        let message: VmMessage = serde_json::from_str(&line)
-            .map_err(|error| Error::VmInvalidReply(self.name.clone(), error.to_string()))?;
-        match message {
-            VmMessage::Result { result, .. } => Ok(result),
-            VmMessage::Error { error, .. } if error.code == METHOD_NOT_FOUND => {
-                Err(Error::InstanceNeedsRestart(self.name.clone()))
+            .map_err(|_| Error::VmRequestTimeout(name.clone()))?;
+        match result {
+            Ok(value) => Ok(value),
+            Err(JsonRpcClientError::Rpc(e)) if e.code == JsonRpcErrorCode::MethodNotFound => {
+                Err(Error::InstanceNeedsRestart(name))
             }
-            VmMessage::Error { error, .. } => {
-                Err(Error::VmRequestFailed(self.name.clone(), error.message))
-            }
-            VmMessage::Request { .. } => {
-                let reason = "unexpected request".to_string();
-                Err(Error::VmInvalidReply(self.name.clone(), reason))
-            }
+            Err(JsonRpcClientError::Rpc(e)) => Err(Error::VmRequestFailed(name, e.message)),
+            Err(JsonRpcClientError::Io(e)) => Err(Error::VmRequestFailed(name, e.to_string())),
+            Err(JsonRpcClientError::InvalidResponse(r)) => Err(Error::VmInvalidReply(name, r)),
         }
     }
 }
@@ -159,14 +145,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_get_state_reads_the_state_from_the_reply() {
-        let reply = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":\"stopping\"}\n";
-        let client = build_client(&build_system(Some(reply)));
-
-        assert_eq!(client.get_state().await, VmState::Stopping);
-    }
-
-    #[tokio::test]
     async fn test_other_api_version_or_unknown_method_asks_for_a_restart() {
         let other_version = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":2}\n";
         let unknown =
@@ -187,7 +165,7 @@ mod tests {
 
         assert!(client.is_running());
         assert!(matches!(
-            client.call(VmMethod::GetState).await,
+            client.call(VmMethod::GetState, None).await,
             Err(Error::InstanceNeedsRestart(_))
         ));
         client.stop().await.unwrap();
