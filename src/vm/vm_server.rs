@@ -69,11 +69,17 @@ impl<'a> VmServer<'a> {
             let response = match serde_json::from_str(&line) {
                 Ok(VmMessage::Request {
                     id, method, params, ..
-                }) if id.is_null() || id.is_string() || id.is_i64() || id.is_u64() => {
-                    match VmMethod::build(method, params) {
+                }) if VmMessage::is_valid_id(&id) => {
+                    let notification = id.is_none();
+                    let id = id.unwrap_or_default();
+                    let response = match VmMethod::build(method, params) {
                         Ok(method) => self.answer_request(id, method).await,
                         Err(_) => VmMessage::build_error(id, INVALID_PARAMS, "Invalid params"),
+                    };
+                    if notification {
+                        continue;
                     }
+                    response
                 }
                 Ok(_) => VmMessage::build_error(Value::Null, INVALID_REQUEST, "Invalid Request"),
                 Err(_) => VmMessage::build_error(Value::Null, PARSE_ERROR, "Parse error"),
@@ -301,7 +307,8 @@ mod tests {
             "not json",
             r#"{"jsonrpc":"2.0","id":5,"result":null}"#,
             r#"{"jsonrpc":"2.0","id":1.5,"method":"get-api-version"}"#,
-            r#"{"jsonrpc":"2.0","id":7,"method":"jump","params":{"x":1}}"#,
+            r#"{"jsonrpc":"2.0","method":"jump"}"#,
+            r#"{"jsonrpc":"2.0","id":null,"method":"jump","params":{"x":1}}"#,
             r#"{"jsonrpc":"2.0","id":"abc","method":"add-port-forward","params":{}}"#,
             r#"{"jsonrpc":"2.0","id":-9,"method":"get-api-version"}"#,
             &"x".repeat(MAX_REQUEST as usize),
@@ -315,7 +322,7 @@ mod tests {
             ("null", -32700),
             ("null", -32600),
             ("null", -32600),
-            ("7", -32601),
+            ("null", -32601),
             (r#""abc""#, -32602),
         ];
         for (reply, (id, code)) in replies.iter().zip(errors) {
