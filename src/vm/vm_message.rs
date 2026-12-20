@@ -3,7 +3,7 @@ use crate::vm::VmPort;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-const JSONRPC_VERSION: &str = "2.0";
+pub const JSONRPC_VERSION: &str = "2.0";
 const ID: u64 = 1;
 pub const API_VERSION: u64 = 1;
 pub const PARSE_ERROR: i64 = -32700;

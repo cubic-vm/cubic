@@ -5,8 +5,8 @@ use crate::platform::{AsyncSocket, Listener};
 use crate::qemu::QemuMonitorClient;
 use crate::vm::VmState;
 use crate::vm::vm_message::{
-    API_VERSION, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, VmMessage,
-    VmMethod,
+    API_VERSION, INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND, PARSE_ERROR,
+    VmMessage, VmMethod,
 };
 use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
@@ -68,8 +68,11 @@ impl<'a> VmServer<'a> {
             }
             let response = match serde_json::from_str(&line) {
                 Ok(VmMessage::Request {
-                    id, method, params, ..
-                }) if VmMessage::is_valid_id(&id) => {
+                    jsonrpc,
+                    id,
+                    method,
+                    params,
+                }) if jsonrpc == JSONRPC_VERSION && VmMessage::is_valid_id(&id) => {
                     let notification = id.is_none();
                     let id = id.unwrap_or_default();
                     let response = match VmMethod::build(method, params) {
@@ -81,8 +84,10 @@ impl<'a> VmServer<'a> {
                     }
                     response
                 }
-                Ok(_) => VmMessage::build_error(Value::Null, INVALID_REQUEST, "Invalid Request"),
-                Err(_) => VmMessage::build_error(Value::Null, PARSE_ERROR, "Parse error"),
+                Err(e) if e.is_syntax() || e.is_eof() => {
+                    VmMessage::build_error(Value::Null, PARSE_ERROR, "Parse error")
+                }
+                _ => VmMessage::build_error(Value::Null, INVALID_REQUEST, "Invalid Request"),
             };
             let Ok(mut reply) = serde_json::to_string(&response) else {
                 return;
@@ -305,7 +310,11 @@ mod tests {
             .unwrap();
         let lines = [
             "not json",
+            r#"{"jsonrpc":"2.0""#,
             r#"{"jsonrpc":"2.0","id":5,"result":null}"#,
+            r#"{"foo":1}"#,
+            r#"[{"jsonrpc":"2.0","id":3,"method":"get-api-version"}]"#,
+            r#"{"jsonrpc":"1.0","method":"get-api-version"}"#,
             r#"{"jsonrpc":"2.0","id":1.5,"method":"get-api-version"}"#,
             r#"{"jsonrpc":"2.0","method":"jump"}"#,
             r#"{"jsonrpc":"2.0","id":null,"method":"jump","params":{"x":1}}"#,
@@ -317,9 +326,13 @@ mod tests {
         let reply = ask(&server, &format!("{}\n", lines.join("\n"))).await;
 
         let replies: Vec<&str> = reply.lines().collect();
-        assert_eq!(replies.len(), 6);
+        assert_eq!(replies.len(), 10);
         let errors = [
             ("null", -32700),
+            ("null", -32700),
+            ("null", -32600),
+            ("null", -32600),
+            ("null", -32600),
             ("null", -32600),
             ("null", -32600),
             ("null", -32601),
@@ -329,7 +342,7 @@ mod tests {
             let expected = format!(r#""id":{id},"error":{{"code":{code}"#);
             assert!(reply.contains(&expected), "{reply}");
         }
-        assert_eq!(replies[5], r#"{"jsonrpc":"2.0","id":-9,"result":1}"#);
+        assert_eq!(replies[9], r#"{"jsonrpc":"2.0","id":-9,"result":1}"#);
         assert!(get_qmp(&system).is_empty());
     }
 
