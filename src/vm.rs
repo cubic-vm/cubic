@@ -1,6 +1,6 @@
 mod vm_client;
 mod vm_control;
-mod vm_message;
+mod vm_method;
 mod vm_port;
 mod vm_server;
 

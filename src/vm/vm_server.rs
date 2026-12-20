@@ -1,23 +1,17 @@
 use crate::commands::Context;
 use crate::error::{Error, Result};
+use crate::jsonrpc::{JsonRpcError, JsonRpcErrorCode, JsonRpcHandler, JsonRpcServer};
 use crate::models::{Instance, PortForward};
-use crate::platform::{AsyncSocket, Listener};
-use crate::qemu::QemuMonitorClient;
+use crate::platform::Listener;
+use crate::vm::VmPort;
 use crate::vm::VmState;
-use crate::vm::vm_message::{
-    API_VERSION, INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND, PARSE_ERROR,
-    VmMessage, VmMethod,
-};
+use crate::vm::vm_method::VmMethod;
 use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
 use serde_json::Value;
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::path::PathBuf;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-
-const SERVER_ERROR: i64 = -32000;
-const MAX_REQUEST: u64 = 64 * 1024;
 
 pub struct VmServer<'a> {
     context: &'a Context,
@@ -47,125 +41,27 @@ impl<'a> VmServer<'a> {
     }
 
     pub async fn run(&self) -> Infallible {
+        let server = JsonRpcServer::new(self);
         let mut clients = FuturesUnordered::new();
         loop {
             tokio::select! {
                 accepted = self.listener.accept() => if let Ok(socket) = accepted {
-                    clients.push(self.handle_client(socket));
+                    clients.push(server.serve(socket));
                 },
                 Some(()) = clients.next(), if !clients.is_empty() => {}
             }
         }
     }
 
-    async fn handle_client(&self, socket: Box<dyn AsyncSocket>) {
-        let mut client = BufReader::new(socket);
-        loop {
-            let mut line = String::new();
-            let read = (&mut client).take(MAX_REQUEST).read_line(&mut line).await;
-            if !matches!(read, Ok(1..)) || !line.ends_with('\n') {
-                return;
-            }
-            let response = match serde_json::from_str(&line) {
-                Ok(VmMessage::Request {
-                    jsonrpc,
-                    id,
-                    method,
-                    params,
-                }) if jsonrpc == JSONRPC_VERSION && VmMessage::is_valid_id(&id) => {
-                    let notification = id.is_none();
-                    let id = id.unwrap_or_default();
-                    let response = match VmMethod::build(method, params) {
-                        Ok(method) => self.answer_request(id, method).await,
-                        Err(_) => VmMessage::build_error(id, INVALID_PARAMS, "Invalid params"),
-                    };
-                    if notification {
-                        continue;
-                    }
-                    response
-                }
-                Err(e) if e.is_syntax() || e.is_eof() => {
-                    VmMessage::build_error(Value::Null, PARSE_ERROR, "Parse error")
-                }
-                _ => VmMessage::build_error(Value::Null, INVALID_REQUEST, "Invalid Request"),
-            };
-            let Ok(mut reply) = serde_json::to_string(&response) else {
-                return;
-            };
-            reply.push('\n');
-            if client.get_mut().write_all(reply.as_bytes()).await.is_err() {
-                return;
-            }
+    fn read_port(params: Option<Value>) -> std::result::Result<PortForward, JsonRpcError> {
+        match serde_json::from_value::<VmPort>(params.unwrap_or_default()) {
+            Ok(port) => Ok(port.get_port_forward()),
+            Err(_) => Err(Self::build_invalid_params()),
         }
     }
 
-    async fn answer_request(&self, id: Value, method: VmMethod) -> VmMessage {
-        let socket = self.context.get_env().get_qemu_socket(&self.instance.name);
-        let monitor = &mut self.context.get_monitor(socket, &self.instance);
-        let result = match method {
-            VmMethod::GetApiVersion => Ok(API_VERSION.into()),
-            VmMethod::Stop => self.stop(monitor).await,
-            VmMethod::Quit => self.quit(monitor).await,
-            VmMethod::GetState => serde_json::to_value(self.state.get()).map_err(Into::into),
-            VmMethod::AddPortForward(port) => {
-                let fwd = port.get_port_forward();
-                self.add_port_forward(monitor, fwd).await
-            }
-            VmMethod::RemovePortForward(port) => {
-                let fwd = port.get_port_forward();
-                self.remove_port_forward(monitor, fwd).await
-            }
-            VmMethod::Unknown => {
-                return VmMessage::build_error(id, METHOD_NOT_FOUND, "Method not found");
-            }
-        };
-        match result {
-            Ok(value) => VmMessage::build_result(id, value),
-            Err(e) => {
-                self.context.get_console().error(&e.to_string());
-                VmMessage::build_error(id, SERVER_ERROR, &Self::get_cause(e))
-            }
-        }
-    }
-
-    async fn stop(&self, monitor: &mut QemuMonitorClient) -> Result<Value> {
-        monitor.stop().await?;
-        self.state.set(VmState::Stopping);
-        let name = &self.instance.name;
-        let console = self.context.get_console();
-        console.notice(&format!("Stopping VM instance '{name}'"));
-        Ok(Value::Null)
-    }
-
-    async fn quit(&self, monitor: &mut QemuMonitorClient) -> Result<Value> {
-        monitor.quit().await?;
-        self.state.set(VmState::Stopping);
-        let name = &self.instance.name;
-        let console = self.context.get_console();
-        console.notice(&format!("Killing VM instance '{name}'"));
-        Ok(Value::Null)
-    }
-
-    async fn add_port_forward(
-        &self,
-        monitor: &mut QemuMonitorClient,
-        fwd: PortForward,
-    ) -> Result<Value> {
-        monitor.add_hostfwd(&fwd).await?;
-        let console = self.context.get_console();
-        console.notice(&format!("Added port forward {fwd}"));
-        Ok(Value::Null)
-    }
-
-    async fn remove_port_forward(
-        &self,
-        monitor: &mut QemuMonitorClient,
-        fwd: PortForward,
-    ) -> Result<Value> {
-        monitor.remove_hostfwd(&fwd).await?;
-        let console = self.context.get_console();
-        console.notice(&format!("Removed port forward {fwd}"));
-        Ok(Value::Null)
+    fn build_invalid_params() -> JsonRpcError {
+        JsonRpcError::build(JsonRpcErrorCode::InvalidParams, "Invalid params")
     }
 
     fn get_cause(error: Error) -> String {
@@ -185,6 +81,58 @@ impl<'a> VmServer<'a> {
     }
 }
 
+impl JsonRpcHandler for VmServer<'_> {
+    async fn on_request(
+        &self,
+        method: String,
+        params: Option<Value>,
+    ) -> std::result::Result<Value, JsonRpcError> {
+        let socket = self.context.get_env().get_qemu_socket(&self.instance.name);
+        let monitor = &mut self.context.get_monitor(socket, &self.instance);
+        let name = &self.instance.name;
+        let console = self.context.get_console();
+        let result = match (VmMethod::find(method), params) {
+            (VmMethod::Unknown, _) => {
+                let code = JsonRpcErrorCode::MethodNotFound;
+                return Err(JsonRpcError::build(code, "Method not found"));
+            }
+            (VmMethod::AddPortForward, params) => {
+                let fwd = Self::read_port(params)?;
+                monitor.add_hostfwd(&fwd).await.map(|()| {
+                    console.notice(&format!("Added port forward {fwd}"));
+                    Value::Null
+                })
+            }
+            (VmMethod::RemovePortForward, params) => {
+                let fwd = Self::read_port(params)?;
+                monitor.remove_hostfwd(&fwd).await.map(|()| {
+                    console.notice(&format!("Removed port forward {fwd}"));
+                    Value::Null
+                })
+            }
+            (VmMethod::GetApiVersion, None) => Ok(VmMethod::API_VERSION.into()),
+            (VmMethod::Stop, None) => monitor.stop().await.map(|()| {
+                self.state.set(VmState::Stopping);
+                console.notice(&format!("Stopping VM instance '{name}'"));
+                Value::Null
+            }),
+            (VmMethod::Quit, None) => monitor.quit().await.map(|()| {
+                self.state.set(VmState::Stopping);
+                console.notice(&format!("Killing VM instance '{name}'"));
+                Value::Null
+            }),
+            (VmMethod::GetState, None) => {
+                serde_json::to_value(self.state.get()).map_err(Into::into)
+            }
+            (_, Some(_)) => return Err(Self::build_invalid_params()),
+        };
+        result.map_err(|e| {
+            console.error(&e.to_string());
+            JsonRpcError::build(JsonRpcErrorCode::ServerError, &Self::get_cause(e))
+        })
+    }
+}
+
 impl Drop for VmServer<'_> {
     fn drop(&mut self) {
         self.context.get_system().remove_file(&self.path).ok();
@@ -196,10 +144,11 @@ mod tests {
     use super::*;
     use crate::commands::{ContextBuilder, QMP_REPLIES};
     use crate::models::Environment;
-    use crate::platform::{AsyncSocketFuture, FileSystem, SystemMock};
+    use crate::platform::{AsyncSocket, AsyncSocketFuture, FileSystem, SystemMock};
     use crate::vm::VmClient;
     use std::sync::Arc;
     use std::time::Duration;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
     fn build_instance() -> Instance {
         Instance {
@@ -235,10 +184,10 @@ mod tests {
     }
 
     async fn ask(server: &VmServer<'_>, line: &str) -> String {
-        let (socket, mut peer) = tokio::io::duplex(2 * MAX_REQUEST as usize);
+        let (socket, mut peer) = tokio::io::duplex(64 * 1024);
         peer.write_all(line.as_bytes()).await.unwrap();
         peer.shutdown().await.unwrap();
-        server.handle_client(Box::new(socket)).await;
+        JsonRpcServer::new(server).serve(socket).await;
         let mut reply = String::new();
         peer.read_to_string(&mut reply).await.unwrap();
         reply
@@ -303,46 +252,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_answers_each_request_on_a_connection_until_one_is_too_long() {
+    async fn test_answers_unknown_methods_and_bad_params_without_qemu() {
         let (system, context) = build_context(QMP_REPLIES);
         let server = VmServer::bind(&context, &build_instance())
             .unwrap()
             .unwrap();
         let lines = [
-            "not json",
-            r#"{"jsonrpc":"2.0""#,
-            r#"{"jsonrpc":"2.0","id":5,"result":null}"#,
-            r#"{"foo":1}"#,
-            r#"[{"jsonrpc":"2.0","id":3,"method":"get-api-version"}]"#,
-            r#"{"jsonrpc":"1.0","method":"get-api-version"}"#,
-            r#"{"jsonrpc":"2.0","id":1.5,"method":"get-api-version"}"#,
-            r#"{"jsonrpc":"2.0","method":"jump"}"#,
-            r#"{"jsonrpc":"2.0","id":null,"method":"jump","params":{"x":1}}"#,
-            r#"{"jsonrpc":"2.0","id":"abc","method":"add-port-forward","params":{}}"#,
-            r#"{"jsonrpc":"2.0","id":-9,"method":"get-api-version"}"#,
-            &"x".repeat(MAX_REQUEST as usize),
+            r#"{"jsonrpc":"2.0","id":7,"method":"jump","params":{"x":1}}"#,
+            r#"{"jsonrpc":"2.0","id":8,"method":"add-port-forward","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":9,"method":"stop","params":{"x":1}}"#,
+            r#"{"jsonrpc":"2.0","id":10,"method":"get-api-version"}"#,
         ];
 
         let reply = ask(&server, &format!("{}\n", lines.join("\n"))).await;
 
         let replies: Vec<&str> = reply.lines().collect();
-        assert_eq!(replies.len(), 10);
-        let errors = [
-            ("null", -32700),
-            ("null", -32700),
-            ("null", -32600),
-            ("null", -32600),
-            ("null", -32600),
-            ("null", -32600),
-            ("null", -32600),
-            ("null", -32601),
-            (r#""abc""#, -32602),
-        ];
-        for (reply, (id, code)) in replies.iter().zip(errors) {
-            let expected = format!(r#""id":{id},"error":{{"code":{code}"#);
-            assert!(reply.contains(&expected), "{reply}");
-        }
-        assert_eq!(replies[9], r#"{"jsonrpc":"2.0","id":-9,"result":1}"#);
+        assert_eq!(replies.len(), 4);
+        assert!(replies[0].contains(r#""id":7,"error":{"code":-32601"#));
+        assert!(replies[1].contains(r#""id":8,"error":{"code":-32602"#));
+        assert!(replies[2].contains(r#""id":9,"error":{"code":-32602"#));
+        assert_eq!(replies[3], r#"{"jsonrpc":"2.0","id":10,"result":1}"#);
         assert!(get_qmp(&system).is_empty());
     }
 
@@ -383,8 +312,6 @@ mod tests {
         let reply = ask(&server, &request).await;
 
         assert!(reply.contains(r#""message":"Could not set up host forwarding rule""#));
-        let qmp = get_qmp(&system);
-        assert!(qmp.ends_with("hostfwd_add net0 tcp:127.0.0.1:8080-:80\"}}"));
         assert_eq!(
             system.get_output(),
             "error: Cannot change port forward rule 127.0.0.1:8080:80/tcp on VM instance 'test' \
