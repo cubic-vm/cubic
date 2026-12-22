@@ -27,15 +27,6 @@ impl TransferView {
         }
     }
 
-    pub fn with_transferred(mut self, transferred_bytes: u64) -> Self {
-        self.transferred_bytes = transferred_bytes;
-        self
-    }
-
-    pub fn transferred(&self) -> u64 {
-        self.transferred_bytes
-    }
-
     fn render(&self, width: usize, unicode: bool) -> String {
         let text = format!("{:TEXT_WIDTH$.TEXT_WIDTH$}", self.message);
 
@@ -102,12 +93,10 @@ mod tests {
     }
 
     fn new_view(message: &str, transferred_bytes: u64, total_bytes: Option<u64>) -> TransferView {
-        TransferView::new(
-            Console::new(Arc::new(SystemMock::new())),
-            message,
-            total_bytes,
-        )
-        .with_transferred(transferred_bytes)
+        let console = Console::new(Arc::new(SystemMock::new()));
+        let mut view = TransferView::new(console, message, total_bytes);
+        view.transferred_bytes = transferred_bytes;
+        view
     }
 
     #[test]
