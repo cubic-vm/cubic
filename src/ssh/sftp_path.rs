@@ -1,12 +1,15 @@
 use crate::error::{Error, FsOperation, Result};
-use crate::view::{AsyncFile, AsyncTransferView, Console, Spinner, TransferView};
+use crate::view::{Console, Spinner, TransferView};
 use russh::{Channel, client};
-use russh_sftp::{self, client::SftpSession};
-use std::path::{Path, PathBuf};
+use russh_sftp::client::{SftpSession, error::Error as SftpError, fs::Metadata};
+use russh_sftp::protocol::StatusCode;
+use std::io::Write;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::{self, fs};
-use tokio::io::{AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio_util::io::InspectReader;
 
 // SFTP always requires forward-slash paths, regardless of the host OS.
 // PathBuf::push/join would insert the compile-target's native separator
@@ -73,69 +76,40 @@ impl SftpPath {
         self.path.to_str().unwrap()
     }
 
-    pub async fn exists(&self) -> Result<bool> {
-        match &self.sftp {
-            None => Ok(self.path.exists()),
-            Some(sftp) => sftp
-                .try_exists(self.to_str())
-                .await
-                .map_err(|e| Error::from_sftp(FsOperation::ReadMetadata, self.to_str(), e)),
+    /// Returns nothing when the path is missing.
+    pub async fn get_metadata(&self) -> Result<Option<Metadata>> {
+        let Some(sftp) = &self.sftp else {
+            return Ok(fs::metadata(&self.path).ok().as_ref().map(Metadata::from));
+        };
+        match sftp.metadata(self.to_str()).await {
+            Ok(metadata) => Ok(Some(metadata)),
+            Err(SftpError::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(None),
+            Err(e) => Err(Error::from_sftp(
+                FsOperation::ReadMetadata,
+                self.to_str(),
+                e,
+            )),
         }
     }
 
-    pub async fn get_file_size(&self) -> Result<usize> {
-        match &self.sftp {
-            None => self
-                .path
-                .metadata()
-                .map_err(|e| Error::from_fs(FsOperation::ReadMetadata, &self.path, e))
-                .map(|metadata| metadata.len() as usize),
-            Some(sftp) => sftp
-                .metadata(self.to_str())
-                .await
-                .map_err(|e| Error::from_sftp(FsOperation::ReadMetadata, self.to_str(), e))
-                .and_then(|metadata| {
-                    metadata
-                        .size
-                        .map(|size| size as usize)
-                        .ok_or_else(|| Error::InvalidPath(self.to_str().to_string()))
-                }),
-        }
+    pub async fn is_dir(&self) -> Result<bool> {
+        Ok(self.get_metadata().await?.is_some_and(|m| m.is_dir()))
     }
 
-    pub async fn get_size(&self) -> Result<usize> {
-        if self.is_file().await? {
-            return self.get_file_size().await;
+    pub async fn get_size(&self) -> Result<u64> {
+        let Some(metadata) = self.get_metadata().await? else {
+            return Ok(0);
+        };
+        if metadata.is_regular() {
+            return Ok(metadata.len());
         }
         let mut size = 0;
-        if self.is_dir().await? {
+        if metadata.is_dir() {
             for entry in self.read_dir().await? {
                 size += Box::pin(entry.get_size()).await?;
             }
         }
         Ok(size)
-    }
-
-    pub async fn is_file(&self) -> Result<bool> {
-        match &self.sftp {
-            None => Ok(self.path.is_file()),
-            Some(sftp) => sftp
-                .metadata(self.to_str())
-                .await
-                .map_err(|e| Error::from_sftp(FsOperation::ReadMetadata, self.to_str(), e))
-                .map(|metadata| metadata.file_type().is_file()),
-        }
-    }
-
-    pub async fn is_dir(&self) -> Result<bool> {
-        match &self.sftp {
-            None => Ok(self.path.is_dir()),
-            Some(sftp) => sftp
-                .metadata(self.to_str())
-                .await
-                .map_err(|e| Error::from_sftp(FsOperation::ReadMetadata, self.to_str(), e))
-                .map(|metadata| metadata.file_type().is_dir()),
-        }
     }
 
     pub fn append(&self, name: &str) -> Self {
@@ -146,16 +120,16 @@ impl SftpPath {
         }
     }
 
-    pub async fn open_file(&self) -> Result<Box<dyn AsyncFile>> {
+    pub async fn open_file(&self) -> Result<Box<dyn AsyncRead + Unpin>> {
         match &self.sftp {
             None => tokio::fs::File::open(self.path.clone())
                 .await
-                .map(|f| Box::new(f) as Box<dyn AsyncFile>)
+                .map(|f| Box::new(f) as Box<dyn AsyncRead + Unpin>)
                 .map_err(|e| Error::from_fs(FsOperation::OpenFile, &self.path, e)),
             Some(sftp) => sftp
                 .open(self.to_str())
                 .await
-                .map(|f| Box::new(f) as Box<dyn AsyncFile>)
+                .map(|f| Box::new(f) as Box<dyn AsyncRead + Unpin>)
                 .map_err(|e| Error::from_sftp(FsOperation::OpenFile, self.to_str(), e)),
         }
     }
@@ -174,24 +148,16 @@ impl SftpPath {
         }
     }
 
-    pub async fn write_file(
-        &self,
-        console: &Arc<Console>,
-        name: &str,
-        total: usize,
-        copied: &mut usize,
-        content: Box<dyn AsyncFile>,
-    ) -> Result<()> {
-        let view = TransferView::new(Arc::clone(console), name, Some(total as u64))
-            .with_transferred(*copied as u64);
-        let read = &mut AsyncTransferView::new(view, content);
-        let file = &mut self.create_file().await?;
-        let result = tokio::io::copy(read, file).await;
-        *copied = read.view.transferred() as usize;
+    pub async fn copy_file(&self, target: &SftpPath, view: &mut TransferView) -> Result<()> {
+        let source = self.open_file().await?;
+        let mut reader = InspectReader::new(source, |data| {
+            view.write_all(data).ok();
+        });
+        let mut file = target.create_file().await?;
+        let result = tokio::io::copy(&mut reader, &mut file).await;
         result
             .and(file.shutdown().await)
-            .and(read.read.shutdown().await)
-            .map_err(|e| Error::from_fs(FsOperation::WriteFile, &self.path, e))
+            .map_err(|e| Error::from_fs(FsOperation::WriteFile, &target.path, e))
     }
 
     pub async fn read_dir(&self) -> Result<Vec<SftpPath>> {
@@ -213,11 +179,7 @@ impl SftpPath {
                     .await
                     .map_err(|e| Error::from_sftp(FsOperation::ReadDir, self.to_str(), e))?
                 {
-                    children.push(Self {
-                        sftp: Some(sftp.clone()),
-                        path: Path::new(&format!("{}/{}", self.to_str(), entry.file_name()))
-                            .to_path_buf(),
-                    });
+                    children.push(self.append(&entry.file_name()));
                 }
             }
         }
@@ -235,42 +197,27 @@ impl SftpPath {
         }
     }
 
-    pub async fn recursive_copy(
-        &self,
-        console: &Arc<Console>,
-        name: &str,
-        total: usize,
-        copied: &mut usize,
-        target: SftpPath,
-    ) -> Result<()> {
-        if self.is_file().await? {
-            let reader = self.open_file().await?;
-            if target.exists().await? && target.is_dir().await? {
-                target
-                    .append(&self.name()?)
-                    .write_file(console, name, total, copied, reader)
-                    .await?;
-            } else {
-                target
-                    .write_file(console, name, total, copied, reader)
-                    .await?;
-            }
-        } else if self.is_dir().await? {
-            let target_dir = target.append(&self.name()?);
-            if !target_dir.exists().await? {
-                target_dir.create_path().await?;
+    /// Copies to exactly the target path and merges into existing folders.
+    async fn copy_to(&self, target: &SftpPath, view: &mut TransferView) -> Result<()> {
+        let Some(metadata) = self.get_metadata().await? else {
+            return Ok(());
+        };
+        if metadata.is_regular() {
+            self.copy_file(target, view).await?;
+        } else if metadata.is_dir() {
+            if !target.is_dir().await? {
+                target.create_path().await?;
             }
             for entry in self.read_dir().await? {
-                Box::pin(entry.recursive_copy(console, name, total, copied, target_dir.clone()))
-                    .await?;
+                let entry_target = target.append(&entry.name()?);
+                Box::pin(entry.copy_to(&entry_target, view)).await?;
             }
         }
-
         Ok(())
     }
 
     pub async fn copy(&self, console: &Arc<Console>, target: SftpPath, name: &str) -> Result<()> {
-        if !self.exists().await? {
+        if self.get_metadata().await?.is_none() {
             return Err(Error::InvalidPath(self.path.display().to_string()));
         }
 
@@ -278,21 +225,15 @@ impl SftpPath {
             let _spinner = Spinner::new(Arc::clone(console), format!("Scanning {name}"));
             self.get_size().await?
         };
-        let name = &format!("Copying {name}");
-        let copied = &mut 0;
-        if target.exists().await? || self.is_file().await? {
-            self.recursive_copy(console, name, total, copied, target)
-                .await?;
-        } else if self.is_dir().await? {
-            target.create_path().await?;
-            for entry in self.read_dir().await? {
-                entry
-                    .recursive_copy(console, name, total, copied, target.clone())
-                    .await?;
-            }
-        }
-
-        Ok(())
+        let message = format!("Copying {name}");
+        let mut view = TransferView::new(Arc::clone(console), &message, Some(total));
+        // An existing folder receives the source as a new entry.
+        let target = if target.is_dir().await? {
+            target.append(&self.name()?)
+        } else {
+            target
+        };
+        self.copy_to(&target, &mut view).await
     }
 }
 
