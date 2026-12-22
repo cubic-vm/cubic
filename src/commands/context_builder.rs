@@ -2,6 +2,7 @@ use crate::commands::Context;
 use crate::instance::InstanceSerializer;
 use crate::models::{Environment, Instance};
 use crate::platform::{FileSystem, SystemMock};
+use crate::qcow::QcowFixture;
 use crate::view::Console;
 use std::sync::Arc;
 
@@ -52,22 +53,11 @@ impl ContextBuilder {
         }
     }
 
-    // Seeds the qemu-img info report for the image of `instance`
-    pub fn add_image_info(&self, instance: &str, used: u64, capacity: u64, snapshots: &[&str]) {
-        let snapshots: Vec<String> = snapshots
-            .iter()
-            .map(|name| format!(r#"{{"name": "{name}"}}"#))
-            .collect();
-        let info = format!(
-            r#"{{"actual-size": {used}, "virtual-size": {capacity}, "snapshots": [{}]}}"#,
-            snapshots.join(", ")
-        );
+    pub fn add_disk_image(&self, instance: &str, used: u64, capacity: u64, snapshots: &[&str]) {
+        let mut content = QcowFixture::build(capacity, snapshots);
+        content.resize(content.len().max(used as usize), 0);
         let image = self.env.get_instance_image_file(instance);
-        let command = format!(
-            "qemu-img info --force-share --output json {}",
-            image.display()
-        );
-        self.system.insert_command_output(&command, info.as_bytes());
+        self.system.write_file(&image, &content).unwrap();
     }
 
     // Seeds a qemu-img snapshot call on the image of `instance` and returns it

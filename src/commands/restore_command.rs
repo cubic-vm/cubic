@@ -2,6 +2,7 @@ use crate::actions::LoadInstanceAction;
 use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::models::SnapshotName;
+use crate::qcow::QcowReader;
 use crate::qemu::QemuImg;
 use crate::util::ResourceLock;
 use crate::view::ConfirmDialog;
@@ -47,8 +48,8 @@ impl Command for RestoreCommand {
         let instance = LoadInstanceAction::new().run(context, instance_name.as_str())?;
 
         let image = context.get_env().get_instance_image_file(&instance.name);
-        let qemu_img = QemuImg::new(context.get_system());
-        if !qemu_img.has_snapshot(&image, snapshot_name).await {
+        let qcow = QcowReader::new().read(context.get_system(), &image)?;
+        if !qcow.has_snapshot(snapshot_name) {
             return Err(Error::SnapshotNotFound(self.snapshot.to_string()));
         }
 
@@ -68,7 +69,9 @@ impl Command for RestoreCommand {
         .stop(context)
         .await?;
 
-        qemu_img.restore_snapshot(&image, snapshot_name).await?;
+        QemuImg::new(context.get_system())
+            .restore_snapshot(&image, snapshot_name)
+            .await?;
 
         console.notice(&format!("Restored {}", self.snapshot));
         Ok(0)
@@ -101,7 +104,7 @@ mod tests {
             name: "test".to_string(),
             ..Instance::default()
         }]);
-        builder.add_image_info("test", 0, 0, snapshots);
+        builder.add_disk_image("test", 0, 0, snapshots);
         let restore = builder.add_snapshot_command("-a", "test", "clean");
         let system = Arc::clone(builder.get_system());
         let was_restored = move || system.get_executed_commands().contains(&restore);

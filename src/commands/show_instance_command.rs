@@ -1,7 +1,8 @@
 use crate::actions::LoadInstanceAction;
 use crate::commands::{self, Command};
 use crate::error::Result;
-use crate::qemu::QemuImg;
+use crate::models::DataSize;
+use crate::qcow::QcowReader;
 use crate::ssh::HostKeyChecker;
 use crate::util;
 use crate::view::MapView;
@@ -34,11 +35,12 @@ impl Command for ShowInstanceCommand {
         view.add("vCPUs", &instance.cpus.to_string());
         view.add("Memory", &instance.mem.to_size());
         let image_file = env.get_instance_image_file(&instance.name);
-        let qemu_img = QemuImg::new(context.get_system());
-        let info = qemu_img.get_image_info(&image_file).await;
-        if let Some(info) = &info {
-            view.add("Disk Used", &info.actual_size.to_size());
-            view.add("Disk Total", &info.virtual_size.to_size());
+        let system = context.get_system();
+        let qcow = QcowReader::new().read(system, &image_file).ok();
+        if let Some(qcow) = &qcow {
+            let used = DataSize::new(system.get_path_size(&image_file) as usize);
+            view.add("Disk Used", &used.to_size());
+            view.add("Disk Total", &qcow.virtual_size.to_size());
         }
         view.add("User", instance.user.as_str());
         view.add("Isolated", util::to_yes_no(instance.isolate));
@@ -49,7 +51,7 @@ impl Command for ShowInstanceCommand {
             view.add(key, &rule.to_string());
         }
 
-        let snapshots = info.map(|info| info.snapshots).unwrap_or_default();
+        let snapshots = qcow.map(|qcow| qcow.snapshots).unwrap_or_default();
         for (index, snapshot) in snapshots.iter().enumerate() {
             let key = if index == 0 { "Snapshots" } else { "" };
             view.add(key, &snapshot.name);
@@ -108,7 +110,7 @@ mod tests {
             hostfwd: vec!["127.0.0.1:4000:40/tcp".parse().unwrap()],
             ..Instance::default()
         }]);
-        builder.add_image_info("test", 512 * 1024, 1048576, &[]);
+        builder.add_disk_image("test", 512 * 1024, 1048576, &[]);
         let system = Arc::clone(builder.get_system());
         let context = builder.build();
 
@@ -155,7 +157,7 @@ Forward:    127.0.0.1:4000:40/tcp
             ssh_host_key: Some(TestKeys::build_public_key(1)),
             ..Instance::default()
         }]);
-        builder.add_image_info("test", 1, 1, &["clean", "before-upgrade"]);
+        builder.add_disk_image("test", 1024, 2048, &["clean", "before-upgrade"]);
         let system = Arc::clone(builder.get_system());
         let context = builder.build();
 
@@ -180,8 +182,8 @@ State:        stopped
 Arch:         aarch64
 vCPUs:        2
 Memory:       1 B
-Disk Used:    1 B
-Disk Total:   1 B
+Disk Used:    1024 B
+Disk Total:   2048 B
 User:         john
 Isolated:     yes
 Forward:      127.0.0.1:4000:40/tcp

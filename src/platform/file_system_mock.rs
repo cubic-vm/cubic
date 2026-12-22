@@ -1,7 +1,7 @@
 use crate::error::{Error, FsOperation, Result};
-use crate::platform::{FileLock, FileSystem, SystemMock};
+use crate::platform::{FileLock, FileSystem, ReadSeek, SystemMock};
 use std::collections::{HashMap, HashSet};
-use std::io::{self, Cursor, Read, Write};
+use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -143,10 +143,10 @@ impl FileSystem for SystemMock {
         }))
     }
 
-    fn open_file(&self, path: &Path) -> Result<Box<dyn Read>> {
+    fn open_file(&self, path: &Path) -> Result<Box<dyn ReadSeek>> {
         self.lock_file_system()
             .get_file(path)
-            .map(|content| Box::new(Cursor::new(content)) as Box<dyn Read>)
+            .map(|content| Box::new(Cursor::new(content)) as Box<dyn ReadSeek>)
             .ok_or_else(|| {
                 Error::from_fs(FsOperation::OpenFile, path, io::ErrorKind::NotFound.into())
             })

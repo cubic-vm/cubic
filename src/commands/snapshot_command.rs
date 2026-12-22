@@ -2,6 +2,7 @@ use crate::actions::LoadInstanceAction;
 use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::models::SnapshotName;
+use crate::qcow::QcowReader;
 use crate::qemu::QemuImg;
 use crate::util::ResourceLock;
 use clap::Parser;
@@ -42,15 +43,17 @@ impl Command for SnapshotCommand {
 
         let snapshot = self.snapshot.as_str();
         let image = context.get_env().get_instance_image_file(&instance.name);
-        let qemu_img = QemuImg::new(context.get_system());
-        if qemu_img.has_snapshot(&image, snapshot).await {
+        let qcow = QcowReader::new().read(context.get_system(), &image)?;
+        if qcow.has_snapshot(snapshot) {
             return Err(Error::SnapshotAlreadyExists(
                 instance.name.to_string(),
                 snapshot.to_string(),
             ));
         }
 
-        qemu_img.create_snapshot(&image, snapshot).await?;
+        QemuImg::new(context.get_system())
+            .create_snapshot(&image, snapshot)
+            .await?;
 
         context
             .get_console()
@@ -84,7 +87,7 @@ mod tests {
             name: "test".to_string(),
             ..Instance::default()
         }]);
-        builder.add_image_info("test", 0, 0, snapshots);
+        builder.add_disk_image("test", 0, 0, snapshots);
         builder.set_running(running);
         let create = builder.add_snapshot_command("-c", "test", "clean");
         let system = Arc::clone(builder.get_system());

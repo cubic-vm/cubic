@@ -1,11 +1,15 @@
 use crate::error::{Error, FsOperation, Result};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 #[must_use]
 pub struct FileLock {
     pub _handle: Box<dyn Send>,
 }
+
+pub trait ReadSeek: Read + Seek {}
+
+impl<T: Read + Seek> ReadSeek for T {}
 
 pub trait FileSystem {
     fn exists_path(&self, path: &Path) -> bool;
@@ -15,7 +19,7 @@ pub trait FileSystem {
     fn remove_dir(&self, path: &Path) -> Result<()>;
     fn read_dir(&self, path: &Path) -> Result<Vec<PathBuf>>;
     fn create_file(&self, path: &Path) -> Result<Box<dyn Write>>;
-    fn open_file(&self, path: &Path) -> Result<Box<dyn Read>>;
+    fn open_file(&self, path: &Path) -> Result<Box<dyn ReadSeek>>;
     fn rename_file(&self, from: &Path, to: &Path) -> Result<()>;
     fn copy_file(&self, from: &Path, to: &Path) -> Result<()>;
     fn remove_file(&self, path: &Path) -> Result<()>;
