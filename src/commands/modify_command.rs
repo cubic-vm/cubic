@@ -2,6 +2,7 @@ use crate::actions::{LoadInstanceAction, ModifyInstanceAction};
 use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::models::{DataSize, PortForward, ResourceAllocator};
+use crate::qcow::QcowReader;
 use crate::qemu::QemuImg;
 use crate::util::ResourceLock;
 use clap::{ArgAction, Parser};
@@ -110,9 +111,8 @@ impl Command for ModifyCommand {
 
             let image = context.get_env().get_instance_image_file(&instance.name);
             let qemu_img = QemuImg::new(context.get_system());
-            // Without image info, qemu-img resize still refuses to shrink
-            let info = qemu_img.get_image_info(&image).await;
-            let size = info.map_or(0, |info| info.virtual_size.get_bytes());
+            let qcow = QcowReader::new().read(context.get_system(), &image)?;
+            let size = qcow.virtual_size.get_bytes();
             if size > disk.get_bytes() {
                 return Err(Error::CannotShrinkDisk(instance.name.to_string()));
             }
@@ -231,7 +231,7 @@ mod tests {
             name: "test".to_string(),
             ..Instance::default()
         }]);
-        builder.add_image_info("test", 0, 4 * GIB as u64, &[]);
+        builder.add_disk_image("test", 0, 4 * GIB as u64, &[]);
         let system = Arc::clone(builder.get_system());
         let context = builder.build();
 
@@ -252,7 +252,7 @@ mod tests {
             name: "test".to_string(),
             ..Instance::default()
         }]);
-        builder.add_image_info("test", 0, 4 * GIB as u64, &[]);
+        builder.add_disk_image("test", 0, 4 * GIB as u64, &[]);
         let system = Arc::clone(builder.get_system());
         let context = builder.build();
 

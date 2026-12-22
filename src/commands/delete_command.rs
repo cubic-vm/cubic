@@ -3,6 +3,7 @@ use crate::commands::{self, Command};
 use crate::error::{Error, Result};
 use crate::image::{ImageFactory, ImageStore};
 use crate::models::{ImageName, InstanceName, ResourceName};
+use crate::qcow::QcowReader;
 use crate::qemu::QemuImg;
 use crate::util::ResourceLock;
 use crate::view::ConfirmDialog;
@@ -145,8 +146,8 @@ impl Command for DeleteCommand {
             if let ResourceName::Snapshot(snapshot_name) = target {
                 let env = context.get_env();
                 let image = env.get_instance_image_file(instance_name.as_str());
-                let qemu_img = QemuImg::new(context.get_system());
-                if !qemu_img.has_snapshot(&image, snapshot_name.as_str()).await {
+                let qcow = QcowReader::new().read(context.get_system(), &image)?;
+                if !qcow.has_snapshot(snapshot_name.as_str()) {
                     return Err(Error::SnapshotNotFound(target.to_string()));
                 }
             }
@@ -216,7 +217,7 @@ mod tests {
             name: "test".to_string(),
             ..Instance::default()
         }]);
-        builder.add_image_info("test", 0, 0, snapshots);
+        builder.add_disk_image("test", 0, 0, snapshots);
         let recorders = Recorders {
             system: Arc::clone(builder.get_system()),
             delete_clean: builder.add_snapshot_command("-d", "test", "clean"),

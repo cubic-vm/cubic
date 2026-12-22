@@ -131,6 +131,9 @@ pub enum Error {
     )]
     ArchMismatch(String, Arch, Arch),
 
+    #[error("Disk image '{}' is not a valid qcow2 image", .0.display())]
+    InvalidDiskImage(PathBuf),
+
     // Images
     #[error("Image '{0}' does not exist. Run `cubic images` to list them.")]
     ImageNotFound(String),

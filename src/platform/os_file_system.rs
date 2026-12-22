@@ -1,7 +1,7 @@
 use crate::error::{Error, FsOperation, Result};
-use crate::platform::{FileLock, FileSystem, OsSystem};
+use crate::platform::{FileLock, FileSystem, OsSystem, ReadSeek};
 use std::fs::{self, TryLockError};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use sysinfo::{DiskRefreshKind, Disks};
 
@@ -22,7 +22,12 @@ impl FileSystem for OsSystem {
                         })
                         .unwrap_or_default()
                 } else {
-                    metadata.len()
+                    // Count blocks to leave out the holes of sparse files
+                    #[cfg(unix)]
+                    let size = std::os::unix::fs::MetadataExt::blocks(&metadata) * 512;
+                    #[cfg(not(unix))]
+                    let size = metadata.len();
+                    size
                 }
             })
             .unwrap_or_default()
@@ -80,9 +85,9 @@ impl FileSystem for OsSystem {
             .map_err(|e| Error::from_fs(FsOperation::CreateFile, path, e))
     }
 
-    fn open_file(&self, path: &Path) -> Result<Box<dyn Read>> {
+    fn open_file(&self, path: &Path) -> Result<Box<dyn ReadSeek>> {
         fs::File::open(path)
-            .map(|f| Box::new(f) as Box<dyn Read>)
+            .map(|f| Box::new(f) as Box<dyn ReadSeek>)
             .map_err(|e| Error::from_fs(FsOperation::OpenFile, path, e))
     }
 

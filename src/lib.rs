@@ -10,6 +10,7 @@ mod instance;
 mod jsonrpc;
 mod models;
 mod platform;
+mod qcow;
 mod qemu;
 mod ssh;
 mod util;

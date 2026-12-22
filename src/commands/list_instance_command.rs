@@ -1,7 +1,8 @@
 use crate::actions::{ListInstancesAction, LoadInstanceAction};
 use crate::commands::{self, Command};
 use crate::error::Result;
-use crate::qemu::QemuImg;
+use crate::models::DataSize;
+use crate::qcow::QcowReader;
 use crate::view::{Alignment, TableView};
 use clap::Parser;
 
@@ -27,6 +28,7 @@ impl Command for ListInstanceCommand {
     async fn run(&self, context: &commands::Context) -> Result<u8> {
         let instance_names = ListInstancesAction::new().run(context);
 
+        let system = context.get_system();
         let mut view = TableView::new();
         view.add_row()
             .add("Name", Alignment::Left)
@@ -45,15 +47,12 @@ impl Command for ListInstanceCommand {
 
             let row = view.add_row();
             let image = context.get_env().get_instance_image_file(&instance.name);
-            let qemu_img = QemuImg::new(context.get_system());
-            let disk = match qemu_img.get_image_info(&image).await {
-                Some(info) => format!(
-                    "{}/{}",
-                    info.actual_size.to_value_in(&info.virtual_size),
-                    info.virtual_size.to_size()
-                ),
-                None => String::new(),
-            };
+            let used = DataSize::new(system.get_path_size(&image) as usize);
+            let disk = QcowReader::new()
+                .read(system, &image)
+                .map(|qcow| qcow.virtual_size)
+                .map(|total| format!("{}/{}", used.to_value_in(&total), total.to_size()))
+                .unwrap_or_default();
             let state = context.get_vm(&instance).get_state().await.get_name();
             row.add(&instance.name, Alignment::Left)
                 .add(instance.os.as_deref().unwrap_or_default(), Alignment::Left)
@@ -81,7 +80,7 @@ mod tests {
         let builder = ContextBuilder::new(SystemMock::new());
         builder.add_instances(instances);
         builder.set_running(running);
-        builder.add_image_info("test", 512 * 1024, 1048576, &[]);
+        builder.add_disk_image("test", 512 * 1024, 1048576, &[]);
         builder
     }
 
