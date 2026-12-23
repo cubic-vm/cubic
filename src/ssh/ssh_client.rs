@@ -491,7 +491,13 @@ impl<'a> SshClient<'a> {
         let source = self.open_target_fs(from).await?;
         let target = self.open_target_fs(to).await?;
 
-        source.copy(self.context.get_console(), target, name).await
+        let from_name = from.instance.as_ref().map(|i| &i.name);
+        let to_name = to.instance.as_ref().map(|i| &i.name);
+        let same_machine = from_name == to_name;
+
+        source
+            .copy(self.context.get_console(), target, name, same_machine)
+            .await
     }
 
     pub fn set_private_keys(&mut self, private_keys: Vec<PathBuf>) {

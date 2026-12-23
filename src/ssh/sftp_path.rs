@@ -4,7 +4,7 @@ use russh::{Channel, client};
 use russh_sftp::client::{SftpSession, error::Error as SftpError, fs::Metadata};
 use russh_sftp::protocol::StatusCode;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::{self, fs};
@@ -34,19 +34,11 @@ pub struct SftpPath {
 
 impl SftpPath {
     pub async fn new(sftp: Option<Rc<SftpSession>>, path: PathBuf) -> Result<Self> {
-        let path = match &sftp {
-            _ if path.file_name().is_some() => path,
-            None => fs::canonicalize(&path)
-                .map_err(|e| Error::from_fs(FsOperation::ReadMetadata, &path, e))?,
-            Some(sftp) => {
-                let path = path.to_str().unwrap();
-                sftp.canonicalize(path)
-                    .await
-                    .map(PathBuf::from)
-                    .map_err(|e| Error::from_sftp(FsOperation::ReadMetadata, path, e))?
-            }
-        };
-        Ok(Self { sftp, path })
+        let mut target = Self { sftp, path };
+        if target.path.file_name().is_none() {
+            target.path = target.canonicalize(&target.path).await?;
+        }
+        Ok(target)
     }
 
     /// Turns an open channel of a guest into an SFTP session.
@@ -216,9 +208,54 @@ impl SftpPath {
         Ok(())
     }
 
-    pub async fn copy(&self, console: &Arc<Console>, target: SftpPath, name: &str) -> Result<()> {
+    /// Resolves links and relative parts. The last part may be missing.
+    async fn get_real_path(&self) -> Result<PathBuf> {
+        if self.get_metadata().await?.is_none()
+            && let (Some(parent), Some(name)) = (self.path.parent(), self.path.file_name())
+        {
+            let is_relative = parent.as_os_str().is_empty();
+            let parent = if is_relative { Path::new(".") } else { parent };
+            return Ok(self.canonicalize(parent).await?.join(name));
+        }
+        self.canonicalize(&self.path).await
+    }
+
+    async fn canonicalize(&self, path: &Path) -> Result<PathBuf> {
+        let Some(sftp) = &self.sftp else {
+            return fs::canonicalize(path)
+                .map_err(|e| Error::from_fs(FsOperation::ReadMetadata, path, e));
+        };
+        let path = path.to_str().unwrap();
+        sftp.canonicalize(path)
+            .await
+            .map(PathBuf::from)
+            .map_err(|e| Error::from_sftp(FsOperation::ReadMetadata, path, e))
+    }
+
+    pub async fn copy(
+        &self,
+        console: &Arc<Console>,
+        target: SftpPath,
+        name: &str,
+        same_machine: bool,
+    ) -> Result<()> {
         if self.get_metadata().await?.is_none() {
             return Err(Error::InvalidPath(self.path.display().to_string()));
+        }
+
+        // An existing folder receives the source as a new entry.
+        let target = if target.is_dir().await? {
+            target.append(&self.name()?)
+        } else {
+            target
+        };
+        if same_machine {
+            let source_path = self.get_real_path().await?;
+            // A target without a parent folder gets a clearer error on creation.
+            let target_path = target.get_real_path().await;
+            if target_path.is_ok_and(|path| path.starts_with(source_path)) {
+                return Err(Error::CopyOntoItself(self.to_str().to_string()));
+            }
         }
 
         let total = {
@@ -227,12 +264,6 @@ impl SftpPath {
         };
         let message = format!("Copying {name}");
         let mut view = TransferView::new(Arc::clone(console), &message, Some(total));
-        // An existing folder receives the source as a new entry.
-        let target = if target.is_dir().await? {
-            target.append(&self.name()?)
-        } else {
-            target
-        };
         self.copy_to(&target, &mut view).await
     }
 }

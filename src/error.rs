@@ -215,6 +215,9 @@ pub enum Error {
         source: io::Error,
     },
 
+    #[error("Cannot copy '{0}' onto or into itself")]
+    CopyOntoItself(String),
+
     #[error("Invalid path: {0}")]
     InvalidPath(String),
 
