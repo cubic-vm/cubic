@@ -1,36 +1,23 @@
 use crate::error::{Error, FsOperation, Result};
-use crate::platform::{FileLock, FileSystem, OsSystem, ReadSeek};
+use crate::platform::{FileLock, FileSystem, Metadata, OsSystem, ReadSeek};
 use std::fs::{self, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use sysinfo::{DiskRefreshKind, Disks};
 
 impl FileSystem for OsSystem {
-    fn exists_path(&self, path: &Path) -> bool {
-        path.exists()
-    }
-
-    fn get_path_size(&self, path: &Path) -> u64 {
-        fs::metadata(path)
-            .map(|metadata| {
-                if metadata.is_dir() {
-                    fs::read_dir(path)
-                        .map(|dir| {
-                            dir.flatten()
-                                .map(|entry| self.get_path_size(&entry.path()))
-                                .sum()
-                        })
-                        .unwrap_or_default()
-                } else {
-                    // Count blocks to leave out the holes of sparse files
-                    #[cfg(unix)]
-                    let size = std::os::unix::fs::MetadataExt::blocks(&metadata) * 512;
-                    #[cfg(not(unix))]
-                    let size = metadata.len();
-                    size
-                }
-            })
-            .unwrap_or_default()
+    fn get_metadata(&self, path: &Path) -> Result<Metadata> {
+        let metadata =
+            fs::metadata(path).map_err(|e| Error::from_fs(FsOperation::ReadMetadata, path, e))?;
+        // Count blocks to leave out the holes of sparse files
+        #[cfg(unix)]
+        let disk_size = std::os::unix::fs::MetadataExt::blocks(&metadata) * 512;
+        #[cfg(not(unix))]
+        let disk_size = metadata.len();
+        Ok(Metadata {
+            is_dir: metadata.is_dir(),
+            disk_size,
+        })
     }
 
     fn get_available_space(&self, path: &Path) -> Option<u64> {

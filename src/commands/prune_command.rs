@@ -2,11 +2,12 @@ use crate::actions::{DeleteInstanceAction, ListInstancesAction, LoadInstanceActi
 use crate::commands::{self, Command};
 use crate::error::Result;
 use crate::models::{DataSize, Instance};
+use crate::platform::System;
 use crate::util::ResourceLock;
 use crate::view::ConfirmDialog;
 use clap::Parser;
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const LEGACY_INSTANCES_DIR: &str = "instances";
 const LEGACY_CERT_FILES: [&str; 5] = [
@@ -27,6 +28,20 @@ const LEGACY_CERT_FILES: [&str; 5] = [
 pub struct PruneCommand {
     #[clap(flatten)]
     yes: commands::YesArg,
+}
+
+impl PruneCommand {
+    fn get_path_size(system: &dyn System, path: &Path) -> u64 {
+        match system.get_metadata(path) {
+            Ok(metadata) if metadata.is_dir => {
+                let entries = system.read_dir(path).unwrap_or_default();
+                let sizes = entries.iter().map(|e| Self::get_path_size(system, e));
+                sizes.sum()
+            }
+            Ok(metadata) => metadata.disk_size,
+            Err(_) => 0,
+        }
+    }
 }
 
 impl Command for PruneCommand {
@@ -91,21 +106,22 @@ impl Command for PruneCommand {
             .chain(stale_dirs.iter())
             .chain(legacy_certs.iter())
             .chain([&cache_file, &legacy_dir])
-            .fold(0, |total, path| total + system.get_path_size(path));
+            .fold(0, |total, path| total + Self::get_path_size(system, path));
         let total = DataSize::new(bytes as usize).to_size();
 
         let question =
             format!("Pruning frees {total} of disk space.\nAre you sure you want to continue?");
         if self.yes.value || ConfirmDialog::new(&question).confirm(console)? {
             // Delete files
-            let mut freed = system.get_path_size(&cache_file) + system.get_path_size(&legacy_dir);
+            let mut freed = Self::get_path_size(system, &cache_file);
+            freed += Self::get_path_size(system, &legacy_dir);
             system.remove_file(&cache_file).ok();
             system.remove_dir(&legacy_dir).ok();
             for dir in &tmp_dirs {
                 if let Some(name) = dir.file_stem().and_then(OsStr::to_str)
                     && let Ok(Some(_lock)) = ResourceLock::try_acquire_instance(context, name)
                 {
-                    freed += system.get_path_size(dir);
+                    freed += Self::get_path_size(system, dir);
                     system.remove_dir(dir).ok();
                 }
             }
@@ -113,12 +129,12 @@ impl Command for PruneCommand {
                 if let Some(name) = file.file_name().and_then(OsStr::to_str)
                     && let Ok(Some(_lock)) = ResourceLock::try_acquire_image(context, name)
                 {
-                    freed += system.get_path_size(file);
+                    freed += Self::get_path_size(system, file);
                     system.remove_file(file).ok();
                 }
             }
             for cert in &legacy_certs {
-                freed += system.get_path_size(cert);
+                freed += Self::get_path_size(system, cert);
                 system.remove_file(cert).ok();
             }
             // Skip an instance that a session started while the dialog above
@@ -128,7 +144,7 @@ impl Command for PruneCommand {
                 if let Ok(Some(_lock)) = lock
                     && context.is_stale(instance)
                 {
-                    freed += system.get_path_size(&env.get_instance_dir2(&instance.name));
+                    freed += Self::get_path_size(system, &env.get_instance_dir2(&instance.name));
                     DeleteInstanceAction::new().run(context, instance).ok();
                 }
             }
@@ -148,7 +164,6 @@ mod tests {
     use crate::commands::ContextBuilder;
     use crate::models::{Environment, UserName};
     use crate::platform::{FileSystem, SystemMock};
-    use std::path::Path;
     use std::str::FromStr;
     use std::sync::Arc;
 

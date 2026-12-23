@@ -11,9 +11,13 @@ pub trait ReadSeek: Read + Seek {}
 
 impl<T: Read + Seek> ReadSeek for T {}
 
+pub struct Metadata {
+    pub is_dir: bool,
+    pub disk_size: u64,
+}
+
 pub trait FileSystem {
-    fn exists_path(&self, path: &Path) -> bool;
-    fn get_path_size(&self, path: &Path) -> u64;
+    fn get_metadata(&self, path: &Path) -> Result<Metadata>;
     fn get_available_space(&self, path: &Path) -> Option<u64>;
     fn create_dir(&self, path: &Path) -> Result<()>;
     fn remove_dir(&self, path: &Path) -> Result<()>;
@@ -24,6 +28,10 @@ pub trait FileSystem {
     fn copy_file(&self, from: &Path, to: &Path) -> Result<()>;
     fn remove_file(&self, path: &Path) -> Result<()>;
     fn lock_file(&self, path: &Path, wait: bool) -> Result<Option<FileLock>>;
+
+    fn exists_path(&self, path: &Path) -> bool {
+        self.get_metadata(path).is_ok()
+    }
 
     fn read_file_to_string(&self, path: &Path) -> Result<String> {
         let mut content = String::new();

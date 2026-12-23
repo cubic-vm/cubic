@@ -47,7 +47,8 @@ impl Command for ListInstanceCommand {
 
             let row = view.add_row();
             let image = context.get_env().get_instance_image_file(&instance.name);
-            let used = DataSize::new(system.get_path_size(&image) as usize);
+            let used = system.get_metadata(&image).map_or(0, |m| m.disk_size);
+            let used = DataSize::new(used as usize);
             let disk = QcowReader::new()
                 .read(system, &image)
                 .map(|qcow| qcow.virtual_size)
