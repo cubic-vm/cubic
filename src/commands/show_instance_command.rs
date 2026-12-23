@@ -38,7 +38,8 @@ impl Command for ShowInstanceCommand {
         let system = context.get_system();
         let qcow = QcowReader::new().read(system, &image_file).ok();
         if let Some(qcow) = &qcow {
-            let used = DataSize::new(system.get_path_size(&image_file) as usize);
+            let used = system.get_metadata(&image_file).map_or(0, |m| m.disk_size);
+            let used = DataSize::new(used as usize);
             view.add("Disk Used", &used.to_size());
             view.add("Disk Total", &qcow.virtual_size.to_size());
         }

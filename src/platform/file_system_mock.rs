@@ -1,5 +1,5 @@
 use crate::error::{Error, FsOperation, Result};
-use crate::platform::{FileLock, FileSystem, ReadSeek, SystemMock};
+use crate::platform::{FileLock, FileSystem, Metadata, ReadSeek, SystemMock};
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
@@ -91,18 +91,16 @@ impl SystemMock {
 }
 
 impl FileSystem for SystemMock {
-    fn exists_path(&self, path: &Path) -> bool {
-        self.lock_file_system().paths.contains_key(path)
-    }
-
-    fn get_path_size(&self, path: &Path) -> u64 {
-        self.lock_file_system()
-            .paths
-            .iter()
-            .filter(|(entry, _)| entry.starts_with(path))
-            .filter_map(|(_, content)| content.as_ref())
-            .map(|content| content.len() as u64)
-            .sum()
+    fn get_metadata(&self, path: &Path) -> Result<Metadata> {
+        let file_system = self.lock_file_system();
+        let Some(content) = file_system.paths.get(path) else {
+            let error = io::ErrorKind::NotFound.into();
+            return Err(Error::from_fs(FsOperation::ReadMetadata, path, error));
+        };
+        Ok(Metadata {
+            is_dir: content.is_none(),
+            disk_size: content.as_ref().map_or(0, |c| c.len() as u64),
+        })
     }
 
     fn get_available_space(&self, _path: &Path) -> Option<u64> {
@@ -245,16 +243,6 @@ mod tests {
         ] {
             assert!(system.read_dir(Path::new(dir)).is_ok(), "{dir}");
         }
-    }
-
-    #[test]
-    fn get_path_size_sums_files_recursively() {
-        let system = SystemMock::new()
-            .add_file("/data/a.txt", b"12")
-            .add_file("/data/sub/b.txt", b"345");
-
-        assert_eq!(system.get_path_size(Path::new("/data/a.txt")), 2);
-        assert_eq!(system.get_path_size(Path::new("/data")), 5);
     }
 
     #[test]
