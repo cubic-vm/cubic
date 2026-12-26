@@ -53,8 +53,8 @@ impl Command for ListPortCommand {
                 view.add_row()
                     .add(&instance.name, Alignment::Left)
                     .add(&host, Alignment::Left)
-                    .add(&format!(":{}", rule.get_guest_port()), Alignment::Left)
-                    .add(&format!("/{}", rule.get_protocol()), Alignment::Left)
+                    .add(format!(":{}", rule.get_guest_port()), Alignment::Left)
+                    .add(format!("/{}", rule.get_protocol()), Alignment::Left)
                     .add(status, Alignment::Left);
                 rule_count += 1;
             }

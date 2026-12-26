@@ -35,12 +35,10 @@ impl FromStr for TargetPath {
 
 impl fmt::Display for TargetPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> std::result::Result<(), fmt::Error> {
-        let mut result = Ok(());
-
         if let Some(target) = self.target.as_ref() {
-            result = write!(f, "{target}:")
+            write!(f, "{target}:")?;
         }
-        result.or(write!(f, "{}", self.path))
+        write!(f, "{}", self.path)
     }
 }
 

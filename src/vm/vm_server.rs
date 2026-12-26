@@ -61,7 +61,7 @@ impl<'a> VmServer<'a> {
     }
 
     fn build_invalid_params() -> JsonRpcError {
-        JsonRpcError::build(JsonRpcErrorCode::InvalidParams, "Invalid params")
+        JsonRpcError::build(JsonRpcErrorCode::INVALID_PARAMS, "Invalid params")
     }
 
     fn get_cause(error: Error) -> String {
@@ -93,7 +93,7 @@ impl JsonRpcHandler for VmServer<'_> {
         let console = self.context.get_console();
         let result = match (VmMethod::find(method), params) {
             (VmMethod::Unknown, _) => {
-                let code = JsonRpcErrorCode::MethodNotFound;
+                let code = JsonRpcErrorCode::METHOD_NOT_FOUND;
                 return Err(JsonRpcError::build(code, "Method not found"));
             }
             (VmMethod::AddPortForward, params) => {
@@ -128,7 +128,7 @@ impl JsonRpcHandler for VmServer<'_> {
         };
         result.map_err(|e| {
             console.error(&e.to_string());
-            JsonRpcError::build(JsonRpcErrorCode::ServerError, &Self::get_cause(e))
+            JsonRpcError::build(JsonRpcErrorCode::SERVER_ERROR, &Self::get_cause(e))
         })
     }
 }

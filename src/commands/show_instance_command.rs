@@ -31,25 +31,25 @@ impl Command for ShowInstanceCommand {
         }
         let state = context.get_vm(&instance).get_state().await;
         view.add("State", state.get_name());
-        view.add("Arch", &instance.arch.to_string());
-        view.add("vCPUs", &instance.cpus.to_string());
-        view.add("Memory", &instance.mem.to_size());
+        view.add("Arch", instance.arch);
+        view.add("vCPUs", instance.cpus);
+        view.add("Memory", instance.mem.to_size());
         let image_file = env.get_instance_image_file(&instance.name);
         let system = context.get_system();
         let qcow = QcowReader::new().read(system, &image_file).ok();
         if let Some(qcow) = &qcow {
             let used = system.get_metadata(&image_file).map_or(0, |m| m.disk_size);
             let used = DataSize::new(used as usize);
-            view.add("Disk Used", &used.to_size());
-            view.add("Disk Total", &qcow.virtual_size.to_size());
+            view.add("Disk Used", used.to_size());
+            view.add("Disk Total", qcow.virtual_size.to_size());
         }
-        view.add("User", instance.user.as_str());
+        view.add("User", &instance.user);
         view.add("Isolated", util::to_yes_no(instance.isolate));
 
         // Port forwarding
         for (index, rule) in instance.hostfwd.iter().enumerate() {
             let key = if index == 0 { "Forward" } else { "" };
-            view.add(key, &rule.to_string());
+            view.add(key, rule);
         }
 
         let snapshots = qcow.map(|qcow| qcow.snapshots).unwrap_or_default();
@@ -60,14 +60,14 @@ impl Command for ShowInstanceCommand {
 
         if self.all.value {
             let config_file = env.get_instance_toml_config_file(&instance.name);
-            view.add("SSH Port", &instance.ssh_port.to_string());
-            view.add("Disk Image", &image_file.display().to_string());
-            view.add("Config", &config_file.display().to_string());
-            view.add("SSH Key", &ssh_key.display().to_string());
+            view.add("SSH Port", instance.ssh_port);
+            view.add("Disk Image", image_file.display());
+            view.add("Config", config_file.display());
+            view.add("SSH Key", ssh_key.display());
             if let Some(host_key) = &instance.ssh_host_key {
                 view.add(
                     "SSH Host Key",
-                    &HostKeyChecker::new().get_fingerprint(host_key),
+                    HostKeyChecker::new().get_fingerprint(host_key),
                 );
             }
             let ssh_config = env.get_ssh_config_file(&instance.name);
