@@ -1,5 +1,6 @@
 use crate::platform::Stream;
 use crate::view::Console;
+use std::fmt::Display;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -15,7 +16,7 @@ pub struct Row {
 }
 
 impl Row {
-    pub fn add(&mut self, entry: &str, alignment: Alignment) -> &mut Self {
+    pub fn add(&mut self, entry: impl Display, alignment: Alignment) -> &mut Self {
         self.entries.push((entry.to_string(), alignment));
         self
     }

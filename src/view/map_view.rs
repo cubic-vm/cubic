@@ -1,5 +1,6 @@
 use crate::platform::Stream;
 use crate::view::Console;
+use std::fmt::Display;
 use std::sync::Arc;
 
 #[derive(Default)]
@@ -12,7 +13,7 @@ impl MapView {
         MapView::default()
     }
 
-    pub fn add(&mut self, key: &str, value: &str) {
+    pub fn add(&mut self, key: &str, value: impl Display) {
         self.items.push((key.to_string(), value.to_string()));
     }
 

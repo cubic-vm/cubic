@@ -60,10 +60,10 @@ impl Command for ListImageCommand {
             .filter(|image| image.arch == arch && (self.all.value || !image.eol))
         {
             view.add_row()
-                .add(&ImageFactory::get_display_name(&image), Alignment::Left)
+                .add(ImageFactory::get_display_name(&image), Alignment::Left)
                 .add(&image.distro, Alignment::Left)
-                .add(&image.get_tags(), Alignment::Left)
-                .add(&image.arch.to_string(), Alignment::Left)
+                .add(image.get_tags(), Alignment::Left)
+                .add(image.arch, Alignment::Left)
                 .add(
                     if ImageStore::new().exists(context.get_system(), context.get_env(), &image) {
                         "yes"

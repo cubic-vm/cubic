@@ -22,21 +22,21 @@ impl Command for ShowImageCommand {
         let image = ImageFactory::find_image(&self.name)?;
 
         let mut view = MapView::new();
-        view.add("Name", &ImageFactory::get_display_name(&image));
+        view.add("Name", ImageFactory::get_display_name(&image));
         view.add("OS", &image.distro);
-        view.add("Tags", &image.get_tags());
-        view.add("Arch", &image.arch.to_string());
+        view.add("Tags", image.get_tags());
+        view.add("Arch", image.arch);
         view.add(
             "Cached",
             util::to_yes_no(ImageStore::new().exists(context.get_system(), env, &image)),
         );
 
         if self.all.value {
-            view.add("Checksum", &image.hash_alg.to_string());
+            view.add("Checksum", image.hash_alg);
             let image_file = env.get_image_file(&image.to_file_name());
-            view.add("Image File", &image_file.display().to_string());
-            view.add("Image URL", &image.get_image_url());
-            view.add("Checksum URL", &image.get_checksum_url());
+            view.add("Image File", image_file.display());
+            view.add("Image URL", image.get_image_url());
+            view.add("Checksum URL", image.get_checksum_url());
         }
 
         view.print(context.get_console());

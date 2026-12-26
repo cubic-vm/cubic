@@ -107,7 +107,7 @@ impl VmClient {
             .map_err(|_| Error::VmRequestTimeout(name.clone()))?;
         match result {
             Ok(value) => Ok(value),
-            Err(JsonRpcClientError::Rpc(e)) if e.code == JsonRpcErrorCode::MethodNotFound => {
+            Err(JsonRpcClientError::Rpc(e)) if e.code == JsonRpcErrorCode::METHOD_NOT_FOUND => {
                 Err(Error::InstanceNeedsRestart(name))
             }
             Err(JsonRpcClientError::Rpc(e)) => Err(Error::VmRequestFailed(name, e.message)),
