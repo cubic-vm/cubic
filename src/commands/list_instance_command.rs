@@ -57,9 +57,9 @@ impl Command for ListInstanceCommand {
             let state = context.get_vm(&instance).get_state().await.get_name();
             row.add(&instance.name, Alignment::Left)
                 .add(instance.os.as_deref().unwrap_or_default(), Alignment::Left)
-                .add(&instance.arch.to_string(), Alignment::Left)
-                .add(&instance.cpus.to_string(), Alignment::Right)
-                .add(&instance.mem.to_size(), Alignment::Right)
+                .add(instance.arch, Alignment::Left)
+                .add(instance.cpus, Alignment::Right)
+                .add(instance.mem.to_size(), Alignment::Right)
                 .add(&disk, Alignment::Right)
                 .add(state, Alignment::Right);
         }

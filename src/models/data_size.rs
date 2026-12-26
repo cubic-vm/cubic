@@ -1,9 +1,10 @@
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
 const UNITS: [&str; 5] = ["B", "K", "M", "G", "T"];
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct DataSize {
     bytes: usize,
 }
@@ -77,26 +78,6 @@ impl FromStr for DataSize {
             .and_then(|size| size.checked_mul(1024_usize.pow(power)))
             .map(|bytes| Self { bytes })
             .ok_or(error)
-    }
-}
-
-impl Serialize for DataSize {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_u64(self.bytes as u64)
-    }
-}
-
-impl<'de> Deserialize<'de> for DataSize {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        Ok(Self {
-            bytes: usize::deserialize(deserializer)?,
-        })
     }
 }
 

@@ -49,11 +49,11 @@ impl<'a, H: JsonRpcHandler> JsonRpcServer<'a, H> {
                 None
             }
             Err(e) if e.is_syntax() || e.is_eof() => {
-                let code = JsonRpcErrorCode::ParseError;
+                let code = JsonRpcErrorCode::PARSE_ERROR;
                 Some(JsonRpcResponse::build_error(code, "Parse error"))
             }
             _ => {
-                let code = JsonRpcErrorCode::InvalidRequest;
+                let code = JsonRpcErrorCode::INVALID_REQUEST;
                 Some(JsonRpcResponse::build_error(code, "Invalid Request"))
             }
         }
@@ -79,7 +79,7 @@ mod tests {
             match method.as_str() {
                 "echo" => Ok(params.unwrap_or_default()),
                 _ => {
-                    let code = JsonRpcErrorCode::MethodNotFound;
+                    let code = JsonRpcErrorCode::METHOD_NOT_FOUND;
                     Err(JsonRpcError::build(code, "Method not found"))
                 }
             }
