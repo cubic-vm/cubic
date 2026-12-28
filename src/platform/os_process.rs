@@ -1,6 +1,6 @@
 use crate::error::{Error, FsOperation, Result};
 use crate::platform::FileSystem;
-use crate::platform::{Child, ChildExit, ChildInput, ChildOutput, OsSystem, Process, SpawnMode};
+use crate::platform::{Child, ChildExit, ChildOutput, OsSystem, Process, SpawnMode};
 use crate::util::CommandLine;
 use std::fs::File;
 use std::io::ErrorKind;
@@ -14,13 +14,6 @@ struct OsChild {
 impl Child for OsChild {
     fn wait(&mut self) -> ChildExit<'_> {
         Box::pin(async move { self.child.wait().await.is_ok_and(|status| status.success()) })
-    }
-
-    fn take_stdin(&mut self) -> ChildInput {
-        match self.child.stdin.take() {
-            Some(pipe) => Box::new(pipe),
-            None => Box::new(io::sink()),
-        }
     }
 
     fn take_stdout(&mut self) -> ChildOutput {
@@ -90,7 +83,7 @@ impl Process for OsSystem {
         match mode {
             SpawnMode::Attached => {
                 command
-                    .stdin(Stdio::piped())
+                    .stdin(Stdio::null())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
             }

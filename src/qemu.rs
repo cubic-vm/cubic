@@ -7,7 +7,7 @@ mod qemu_path_builder;
 mod qemu_system;
 mod qmp_message;
 
-pub use qemu_accelerator::QemuAcceleratorProbe;
+pub use qemu_accelerator::QemuAccelerator;
 pub use qemu_firmware::{QemuFirmware, QemuInstall};
 pub use qemu_img::*;
 pub use qemu_monitor_client::*;

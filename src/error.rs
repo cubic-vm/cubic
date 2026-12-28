@@ -167,9 +167,6 @@ pub enum Error {
     #[error("'{0}' failed\n\n{reason}", reason = .2.trim())]
     SystemCommandFailed(String, String, String),
 
-    #[error("'{0}' did not finish in time")]
-    SystemCommandTimeout(String),
-
     #[error("Cannot change port forward rule {1} on VM instance '{0}' ({2})")]
     PortForwardFailed(String, String, String),
 

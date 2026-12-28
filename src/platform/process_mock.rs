@@ -1,12 +1,9 @@
 use crate::error::{Error, Result};
-use crate::platform::{
-    Child, ChildExit, ChildInput, ChildOutput, FileSystem, Process, SpawnMode, SystemMock,
-};
+use crate::platform::{Child, ChildExit, ChildOutput, FileSystem, Process, SpawnMode, SystemMock};
 use crate::util::CommandLine;
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 use std::process::Command;
-use tokio::io;
 
 // How a seeded command answers a run.
 enum CommandResult {
@@ -93,10 +90,6 @@ struct ChildMock {
 impl Child for ChildMock {
     fn wait(&mut self) -> ChildExit<'_> {
         Box::pin(std::future::ready(self.success))
-    }
-
-    fn take_stdin(&mut self) -> ChildInput {
-        Box::new(io::sink())
     }
 
     fn take_stdout(&mut self) -> ChildOutput {

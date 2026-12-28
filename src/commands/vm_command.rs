@@ -1,10 +1,12 @@
 use crate::actions::{LoadInstanceAction, ModifyInstanceAction, StartInstanceAction};
-use crate::commands::{self, Command};
+use crate::commands::{self, Accel, Command};
 use crate::error::{Error, Result};
-use crate::models::Instance;
+use crate::models::{Arch, Instance};
+use crate::qemu::QemuAccelerator;
 use crate::ssh::{GuestOsReader, SshClient, SshSession};
 use crate::vm::VmServer;
 use clap::Parser;
+use std::cell::Cell;
 use std::convert::Infallible;
 use std::time::Duration;
 
@@ -30,25 +32,52 @@ impl Command for VmCommand {
         let Some(server) = VmServer::bind(context, &instance)? else {
             return Ok(0);
         };
-        let mut action = StartInstanceAction::new(&instance);
+        let is_up = Cell::new(false);
         tokio::select! {
-            result = action.run(context, &self.qemu_args, self.accel.value) => {
+            result = self.run_qemu(context, &instance, &is_up) => {
                 result?;
                 console.notice(&format!("Stopped VM instance '{name}'"));
                 Ok(0)
             }
             never = server.run() => match never {},
-            never = self.wait_for_login(context, &instance, &server) => match never {},
+            never = self.wait_for_login(context, &instance, &server, &is_up) => match never {},
         }
     }
 }
 
 impl VmCommand {
+    async fn run_qemu(
+        &self,
+        context: &commands::Context,
+        instance: &Instance,
+        is_up: &Cell<bool>,
+    ) -> Result<()> {
+        let console = context.get_console();
+        let accel = match self.accel.value {
+            Accel::Auto if instance.arch != Arch::get_host() => Accel::Off,
+            accel => accel,
+        };
+        let mut action = StartInstanceAction::new(instance);
+        match action.run(context, &self.qemu_args, accel).await {
+            Err(Error::SystemCommandFailed(_, _, reason))
+                if accel == Accel::Auto && !is_up.get() =>
+            {
+                console.debug(&format!("Hardware acceleration failed: {}", reason.trim()));
+                let mut lines = vec!["Hardware acceleration failed, using software emulation."];
+                lines.extend(QemuAccelerator::get_enable_hints(context.get_system()));
+                console.warn(&lines.join("\n"));
+                action.run(context, &self.qemu_args, Accel::Off).await
+            }
+            result => result,
+        }
+    }
+
     async fn wait_for_login(
         &self,
         context: &commands::Context,
         instance: &Instance,
         server: &VmServer<'_>,
+        is_up: &Cell<bool>,
     ) -> Infallible {
         let console = context.get_console();
         let first_boot = instance.first_boot;
@@ -56,6 +85,10 @@ impl VmCommand {
         let ssh = SshClient::new(context);
 
         let login = loop {
+            if !is_up.get() {
+                let socket = context.get_env().get_qemu_socket(&instance.name);
+                is_up.set(context.get_monitor(socket, &instance).is_ready().await);
+            }
             match ssh.try_login(&mut instance).await {
                 Ok(None) if first_boot => {}
                 Ok(session) => break Ok(session),
@@ -111,11 +144,113 @@ impl VmCommand {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::ContextBuilder;
+    use crate::commands::{ContextBuilder, QMP_REPLIES};
     use crate::error::Error;
     use crate::models::{Arch, Instance};
     use crate::platform::SystemMock;
+    use futures_util::FutureExt;
     use std::sync::Arc;
+
+    fn build_system() -> SystemMock {
+        SystemMock::new()
+            .add_env_var("CUBIC_QEMU_FW_AMD64", "/fw/OVMF.fd")
+            .add_env_var("CUBIC_QEMU_FW_ARM64", "/fw/AAVMF.fd")
+    }
+
+    async fn run_qemu(
+        system: SystemMock,
+        accel: &str,
+        arch: Arch,
+        is_up: bool,
+    ) -> (Result<()>, Arc<SystemMock>) {
+        let builder = ContextBuilder::new(system);
+        let system = Arc::clone(builder.get_system());
+        let instance = Instance {
+            name: "test".to_string(),
+            arch,
+            ..Instance::default()
+        };
+        let command = VmCommand::try_parse_from(["vm", "--accel", accel, "test"]).unwrap();
+        let is_up = Cell::new(is_up);
+        let context = builder.build();
+        let result = command.run_qemu(&context, &instance, &is_up).await;
+        (result, system)
+    }
+
+    async fn build_failing_system() -> SystemMock {
+        let (_, system) = run_qemu(build_system(), "on", Arch::get_host(), false).await;
+        let executed = system.get_executed_commands();
+        build_system().add_failing_command(&executed[0], "no accelerator")
+    }
+
+    #[tokio::test]
+    async fn test_accel_auto_retries_on_tcg_after_an_early_failure() {
+        let system = build_failing_system().await;
+
+        let (_, system) = run_qemu(system, "auto", Arch::get_host(), false).await;
+
+        let executed = system.get_executed_commands();
+        assert_eq!(executed.len(), 2);
+        assert!(!executed[0].contains("-accel tcg"));
+        assert!(executed[1].contains("-cpu max -accel tcg"));
+        let output = system.get_output();
+        assert!(output.contains("Hardware acceleration failed, using software emulation."));
+    }
+
+    #[tokio::test]
+    async fn test_reports_a_failure_without_a_retry() {
+        for (accel, is_up) in [("on", false), ("auto", true)] {
+            let system = build_failing_system().await;
+
+            let (result, system) = run_qemu(system, accel, Arch::get_host(), is_up).await;
+
+            let failed = matches!(result, Err(Error::SystemCommandFailed(..)));
+            assert!(failed, "{accel}");
+            assert_eq!(system.get_executed_commands().len(), 1, "{accel}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_accel_auto_reports_a_missing_qemu_at_once() {
+        let (result, system) = run_qemu(build_system(), "auto", Arch::get_host(), false).await;
+
+        assert!(matches!(result, Err(Error::QemuNotFound)));
+        assert_eq!(system.get_executed_commands().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_accel_auto_runs_a_foreign_arch_on_tcg() {
+        let foreign = match Arch::get_host() {
+            Arch::AMD64 => Arch::ARM64,
+            Arch::ARM64 => Arch::AMD64,
+        };
+
+        let (_, system) = run_qemu(build_system(), "auto", foreign, false).await;
+
+        let executed = system.get_executed_commands();
+        assert_eq!(executed.len(), 1);
+        assert!(executed[0].contains("-accel tcg"));
+    }
+
+    #[tokio::test]
+    async fn test_wait_for_login_notices_that_qemu_is_up() {
+        let mut builder = ContextBuilder::new(SystemMock::new());
+        let socket = builder.get_env().get_qemu_socket("test");
+        builder.get_system().insert_socket(socket, QMP_REPLIES);
+        let context = builder.build();
+        let instance = Instance {
+            name: "test".to_string(),
+            ..Instance::default()
+        };
+        let server = VmServer::bind(&context, &instance).unwrap().unwrap();
+        let command = VmCommand::try_parse_from(["vm", "test"]).unwrap();
+        let is_up = Cell::new(false);
+
+        let wait = command.wait_for_login(&context, &instance, &server, &is_up);
+
+        assert!(wait.now_or_never().is_none());
+        assert!(is_up.get());
+    }
 
     #[tokio::test]
     async fn test_runs_qemu_for_the_instance() {
