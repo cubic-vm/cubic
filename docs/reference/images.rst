@@ -148,6 +148,10 @@ shows which ones are cached. :ref:`file locations` names the cache directory and
 the file name of each image. ``cubic delete ubuntu:latest`` removes one cached
 image.
 
+Cubic downloads a cached image again when you create a VM instance from it and
+the image is more than 30 days old. It keeps using the cached image when the
+download fails or when the release has reached its end of life.
+
 Related
 -------
 

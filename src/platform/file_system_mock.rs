@@ -4,12 +4,14 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::SystemTime;
 
 // Flat path map where a directory has no content.
 #[derive(Default)]
 pub struct FileSystemMock {
     paths: HashMap<PathBuf, Option<Vec<u8>>>,
     locks: HashSet<PathBuf>,
+    modified: HashMap<PathBuf, SystemTime>,
 }
 
 impl FileSystemMock {
@@ -81,6 +83,13 @@ impl SystemMock {
         self
     }
 
+    pub fn set_modified(self, path: impl AsRef<Path>, modified: SystemTime) -> Self {
+        self.lock_file_system()
+            .modified
+            .insert(path.as_ref().to_path_buf(), modified);
+        self
+    }
+
     pub fn get_written_file(&self, path: impl AsRef<Path>) -> Option<Vec<u8>> {
         self.lock_file_system().get_file(path.as_ref())
     }
@@ -100,6 +109,7 @@ impl FileSystem for SystemMock {
         Ok(Metadata {
             is_dir: content.is_none(),
             disk_size: content.as_ref().map_or(0, |c| c.len() as u64),
+            modified: file_system.modified.get(path).copied(),
         })
     }
 

@@ -7,8 +7,10 @@ use crate::view::TransferView;
 use crate::web::{Hasher, WebClient};
 use std::io::BufWriter;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 const WRITE_BUFFER_SIZE: usize = 1 << 20;
+const MAX_IMAGE_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 #[derive(Default)]
 pub struct ImageFetcher;
@@ -82,16 +84,33 @@ impl ImageFetcher {
         })
     }
 
-    pub async fn fetch(&self, context: &Context, image: &Image) -> Result<()> {
+    fn is_outdated(image: &Image, modified: Option<SystemTime>, now: SystemTime) -> bool {
+        let age = modified.and_then(|modified| now.duration_since(modified).ok());
+        !image.eol && age.is_some_and(|age| age > MAX_IMAGE_AGE)
+    }
+
+    pub async fn ensure_cached(&self, context: &Context, image: &Image) -> Result<()> {
+        let (system, env) = (context.get_system(), context.get_env());
+        if !ImageStore::new().exists(system, env, image) {
+            return self.fetch(context, image).await;
+        }
+
+        let metadata = system.get_metadata(&env.get_image_file(&image.to_file_name()))?;
+        if Self::is_outdated(image, metadata.modified, SystemTime::now())
+            && let Err(error) = self.fetch(context, image).await
+        {
+            let message = format!("Keeping the cached {}: {error}", image.to_name());
+            context.get_console().debug(&message);
+        }
+        Ok(())
+    }
+
+    async fn fetch(&self, context: &Context, image: &Image) -> Result<()> {
         let (console, system, env) = (
             context.get_console(),
             context.get_system(),
             context.get_env(),
         );
-        if ImageStore::new().exists(system, env, image) {
-            return Ok(());
-        }
-
         system.create_dir(&env.get_image_dir())?;
         let target_file = &env.get_image_file(&image.to_file_name());
         let temp_file = &target_file.with_added_extension("tmp");
@@ -136,12 +155,10 @@ mod tests {
     use crate::models::{Arch, HashAlg};
     use crate::platform::SystemMock;
 
-    #[tokio::test]
-    async fn test_fetch_image_skips_cached_image() {
-        let context =
-            ContextBuilder::new(SystemMock::new().add_file("images/debian_bookworm_amd64", b""))
-                .build();
-        let image = Image {
+    const IMAGE_FILE: &str = "images/debian_bookworm_amd64";
+
+    fn build_image() -> Image {
+        Image {
             distro: "debian".to_string(),
             display_name: "Debian".to_string(),
             version: "12".to_string(),
@@ -153,9 +170,44 @@ mod tests {
             checksum_file: String::new(),
             hash_alg: HashAlg::Sha512,
             eol: false,
-        };
+        }
+    }
 
-        ImageFetcher::new().fetch(&context, &image).await.unwrap();
+    #[tokio::test]
+    async fn test_ensure_cached_refreshes_only_supported_images_and_survives_a_failure() {
+        let system = SystemMock::new()
+            .add_file(IMAGE_FILE, b"old")
+            .set_modified(IMAGE_FILE, SystemTime::UNIX_EPOCH);
+        let builder = ContextBuilder::new(system);
+        let system = Arc::clone(builder.get_system());
+        let context = builder.build();
+        context.get_console().set_verbosity(1);
+        let fetcher = ImageFetcher::new();
+        let mut image = build_image();
+
+        image.eol = true;
+        fetcher.ensure_cached(&context, &image).await.unwrap();
+        assert_eq!(system.get_output(), "");
+
+        image.eol = false;
+        fetcher.ensure_cached(&context, &image).await.unwrap();
+        let output = system.get_output();
+        assert!(output.starts_with("debug: Keeping the cached debian:"));
+        assert_eq!(system.get_written_file(IMAGE_FILE).unwrap(), b"old");
+    }
+
+    #[test]
+    fn test_is_outdated_after_the_maximum_age() {
+        let image = build_image();
+        let modified = SystemTime::UNIX_EPOCH + MAX_IMAGE_AGE;
+        let limit = modified + MAX_IMAGE_AGE;
+        let expired = limit + Duration::from_secs(1);
+        let earlier = SystemTime::UNIX_EPOCH;
+
+        assert!(ImageFetcher::is_outdated(&image, Some(modified), expired));
+        assert!(!ImageFetcher::is_outdated(&image, Some(modified), limit));
+        assert!(!ImageFetcher::is_outdated(&image, Some(modified), earlier));
+        assert!(!ImageFetcher::is_outdated(&image, None, expired));
     }
 
     #[test]
