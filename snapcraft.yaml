@@ -15,7 +15,7 @@ description: |
   seconds. Cubic keeps things simple and secure by acting as lightweight glue
   over proven tools such as QEMU. No privileged system service is required and
   every VM instance runs as your normal user.
-base: core24
+base: core26
 platforms:
   amd64:
   arm64:
@@ -29,7 +29,7 @@ package-repositories:
     architectures: [amd64]
     formats: [deb, deb-src]
     components: [main]
-    suites: [noble, noble-updates, noble-backports]
+    suites: [resolute, resolute-updates, resolute-backports]
     key-id: F6ECB3762474EDA9D21B7022871920D1991BC93C
     url: http://archive.ubuntu.com/ubuntu
 
@@ -37,7 +37,7 @@ package-repositories:
     architectures: [amd64]
     formats: [deb, deb-src]
     components: [main]
-    suites: [noble-security]
+    suites: [resolute-security]
     key-id: F6ECB3762474EDA9D21B7022871920D1991BC93C
     url: http://security.ubuntu.com/ubuntu
 
@@ -45,7 +45,7 @@ package-repositories:
     architectures: [arm64]
     formats: [deb, deb-src]
     components: [main]
-    suites: [noble, noble-updates, noble-backports, noble-security]
+    suites: [resolute, resolute-updates, resolute-backports, resolute-security]
     key-id: F6ECB3762474EDA9D21B7022871920D1991BC93C
     url: http://ports.ubuntu.com/ubuntu-ports
 
@@ -66,33 +66,96 @@ parts:
       - qemu-efi-aarch64:$CRAFT_ARCH_BUILD_FOR
       - ovmf:$CRAFT_ARCH_BUILD_FOR
     override-build: |
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/lib/*/libicudata*
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/lib/*/libgallium*
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/lib/*/libLLVM*
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/bin/qemu-pr-helper
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/bin/qemu-io
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/bin/qemu-nbd
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/bin/qemu-storage-daemon
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/bin/qemu-system-x86_64-microvm
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/bin/qemu-system-i386
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/bin/qemu-system-arm
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/share/qemu/openbios-ppc
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/share/qemu/openbios-sparc32
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/share/qemu/openbios-sparc64
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/lib/ipxe
-      rm -rf $SNAPCRAFT_PART_INSTALL/usr/share/seabios
+      cd "${CRAFT_PART_INSTALL:?}"
+
+      # Keep only the two UEFI images that Cubic boots.
+      find usr/share/AAVMF ! -type d ! -name AAVMF_CODE.no-secboot.fd -delete
+      find usr/share/OVMF ! -type d ! -name OVMF_CODE_4M.fd -delete
+      find usr/share/qemu/firmware -name '*.json' ! -name '60-*' -delete
+      rm -rf usr/share/ovmf usr/share/qemu-efi-aarch64 usr/share/qemu/OVMF.fd
+
+      # Licenses require shipping the copyright files.
+      find usr/share/doc ! -type d ! -name copyright -delete
+      rm -rf usr/share/doc-base usr/share/lintian usr/share/man
+
+      # QEMU programs
+      rm -rf usr/bin/*-spice
+      rm -rf usr/bin/qemu-io
+      rm -rf usr/bin/qemu-nbd
+      rm -rf usr/bin/qemu-pr-helper
+      rm -rf usr/bin/qemu-storage-daemon
+      rm -rf usr/bin/qemu-system-arm
+      rm -rf usr/bin/qemu-system-armel
+      rm -rf usr/bin/qemu-system-armhf
+      rm -rf usr/bin/qemu-system-i386
+      rm -rf usr/bin/qemu-system-x86_64-microvm
+      rm -rf usr/bin/qemu-vmsr-helper
+      rm -rf usr/lib/qemu/qemu-bridge-helper
+
+      # Boot files
+      rm -rf usr/share/qemu/*.dtb
+      rm -rf usr/share/qemu/QEMU,*
+      rm -rf usr/share/qemu/efi-*.rom
+      rm -rf usr/share/qemu/hppa-*
+      rm -rf usr/share/qemu/linux-user-*
+      rm -rf usr/share/qemu/npcm*
+      rm -rf usr/share/qemu/openbios-*
+      rm -rf usr/share/qemu/palcode-*
+      rm -rf usr/share/qemu/pxe-*.rom
+      rm -rf usr/share/qemu/s390-*
+      rm -rf usr/share/qemu/skiboot.lid
+      rm -rf usr/share/qemu/slof.bin
+      rm -rf usr/share/qemu/u-boot*
+      rm -rf usr/share/qemu/vof*
+      rm -rf usr/share/seabios
+
+      # Libraries
+      rm -rf usr/lib/*/gconv
+      rm -rf usr/lib/*/liburcu*
+      rm -rf usr/lib/*/liburing-ffi*
+      rm -rf usr/lib/libm*path*
+
+      # Smartcard emulation
+      rm -rf usr/lib/*/libcacard.so*
+      rm -rf usr/lib/*/libfreebl*
+      rm -rf usr/lib/*/libnspr4.so
+      rm -rf usr/lib/*/libnss*
+      rm -rf usr/lib/*/libpl*4.so
+      rm -rf usr/lib/*/libsmime3.so
+      rm -rf usr/lib/*/libsoftokn3*
+      rm -rf usr/lib/*/libssl3.so
+      rm -rf usr/lib/*/qemu/hw-usb-smartcard.so
+
+      # Python
+      rm -rf etc/python3*
+      rm -rf usr/bin/pdb3* usr/bin/py*
+      rm -rf usr/lib/binfmt.d usr/lib/python3* usr/lib/valgrind
+      rm -rf usr/share/binfmts usr/share/python3
+
+      # System integration
+      rm -rf etc/adduser.conf etc/deluser.conf
+      rm -rf etc/apt etc/default/qemu-kvm etc/qemu-if*
+      rm -rf usr/bin/apt_hook_ubuntu_virt usr/bin/ubuntu_virt_helper
+      rm -rf usr/lib/systemd
+      rm -rf usr/sbin/addgroup usr/sbin/adduser
+      rm -rf usr/sbin/delgroup usr/sbin/deluser
+      rm -rf usr/share/applications usr/share/apport usr/share/perl5
+      rm -rf usr/share/pixmaps usr/share/qemu/init
+      rm -rf usr/share/ubuntu-helper-virt-hwe
   cleanup:
     after:
       - cubic
       - runtime-dependencies
     plugin: nil
     build-snaps:
-      - core24
+      - core26
     override-prime: |
       set -eux
-      for snap in "core24"; do
-          cd "/snap/$snap/current" && find . -type f,l -exec rm -f "$CRAFT_PRIME/{}" \;
-      done
+      # The base has the architecture of the build machine.
+      cd /snap/core26/current
+      find . -type f,l \
+        | sed "s/$CRAFT_ARCH_TRIPLET_BUILD_ON/$CRAFT_ARCH_TRIPLET_BUILD_FOR/" \
+        | (cd "$CRAFT_PRIME" && xargs -r -d '\n' rm -f)
 apps:
   cubic:
     command: cubic
