@@ -17,6 +17,7 @@ impl FileSystem for OsSystem {
         Ok(Metadata {
             is_dir: metadata.is_dir(),
             disk_size,
+            modified: metadata.modified().ok(),
         })
     }
 

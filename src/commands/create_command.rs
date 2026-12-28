@@ -211,7 +211,7 @@ impl CreateCommand {
         // Fetch image
         let image = &ImageFactory::find_image(&image_name)?;
         let _image_lock = ResourceLock::acquire_image(context, image)?;
-        ImageFetcher::new().fetch(context, image).await?;
+        ImageFetcher::new().ensure_cached(context, image).await?;
 
         let text = format!("Creating {name}");
         let _spinner = Spinner::new(Arc::clone(console), text);

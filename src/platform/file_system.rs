@@ -1,6 +1,7 @@
 use crate::error::{Error, FsOperation, Result};
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 #[must_use]
 pub struct FileLock {
@@ -14,6 +15,7 @@ impl<T: Read + Seek> ReadSeek for T {}
 pub struct Metadata {
     pub is_dir: bool,
     pub disk_size: u64,
+    pub modified: Option<SystemTime>,
 }
 
 pub trait FileSystem {
