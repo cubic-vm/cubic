@@ -3,11 +3,9 @@ use crate::commands::{Accel, Context};
 use crate::error::{Error, Result};
 use crate::models::{Arch, Instance};
 use crate::qemu::{
-    QemuAcceleratorProbe, QemuFirmware, QemuInstall, QemuPathBuilder, QemuSystem, SOFTWARE_ACCEL,
+    QemuAccelerator, QemuFirmware, QemuInstall, QemuPathBuilder, QemuSystem, SOFTWARE_ACCEL,
 };
 use crate::util::{CommandLine, SystemCommand};
-use crate::view::Console;
-use std::sync::Arc;
 
 pub struct StartInstanceAction {
     instance: Instance,
@@ -84,34 +82,15 @@ impl StartInstanceAction {
             None => console.debug("No data dir found"),
         }
 
-        let probe = QemuAcceleratorProbe::new(
-            system,
-            self.instance.arch,
-            &firmware,
-            module_dir.as_deref(),
-            datadir.as_deref(),
-        );
-        let accelerator = self
-            .select_accelerator(
-                accel,
-                QemuAcceleratorProbe::get_host_accelerator(),
-                host_arch,
-                &probe,
-                console,
-            )
-            .await;
+        let accelerator = match accel {
+            Accel::Off => SOFTWARE_ACCEL,
+            Accel::Auto | Accel::On => QemuAccelerator::get_host_accelerator(),
+        };
         console.debug(&format!(
             "Using accelerator '{}' with CPU model '{}'",
             accelerator,
             QemuSystem::get_cpu(accelerator)
         ));
-        // The hints only help when the arch matches and the host still says no.
-        if accel == Accel::Auto && accelerator == SOFTWARE_ACCEL && self.instance.arch == host_arch
-        {
-            let mut lines = vec!["No hardware acceleration detected on this host."];
-            lines.extend(QemuAcceleratorProbe::get_enable_hints(system));
-            console.warn(&lines.join("\n"));
-        }
         qemu_system.set_accelerator(accelerator);
 
         qemu_system.set_cpus(self.instance.cpus);
@@ -135,7 +114,7 @@ impl StartInstanceAction {
         let command = qemu_system.build_command();
         console.debug(&command.get_command());
         SystemCommand::new(command)
-            .run(system, None, None)
+            .run(system)
             .await
             .map(|_| ())
             .map_err(QemuSystem::map_error)
@@ -153,46 +132,11 @@ impl StartInstanceAction {
         }
         Ok(())
     }
-
-    // `on` and `off` overrule the probe and go straight to QEMU. A guest arch
-    // that differs from the host arch rules out every hardware accelerator, so
-    // it needs no probe.
-    async fn select_accelerator(
-        &self,
-        accel: Accel,
-        host_accel: &'static str,
-        host_arch: Arch,
-        probe: &QemuAcceleratorProbe<'_>,
-        console: &Arc<Console>,
-    ) -> &'static str {
-        match accel {
-            Accel::Off => SOFTWARE_ACCEL,
-            Accel::On => host_accel,
-            Accel::Auto if self.instance.arch != host_arch => {
-                console.debug(&format!(
-                    "No hardware acceleration: guest arch {} differs from host arch {host_arch}",
-                    self.instance.arch
-                ));
-                SOFTWARE_ACCEL
-            }
-            Accel::Auto => match probe.detect(host_accel).await {
-                Ok(()) => host_accel,
-                Err(reason) => {
-                    console.debug(&format!("No hardware acceleration: {reason}"));
-                    SOFTWARE_ACCEL
-                }
-            },
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::SystemMock;
-    use crate::view::Console;
-    use std::path::Path;
-    use std::sync::Arc;
 
     fn build_action(guest_arch: Arch) -> StartInstanceAction {
         StartInstanceAction::new(&Instance {
@@ -200,55 +144,6 @@ mod tests {
             arch: guest_arch,
             ..Instance::default()
         })
-    }
-
-    async fn select_for(
-        system: &SystemMock,
-        accel: Accel,
-        guest_arch: Arch,
-        host_arch: Arch,
-    ) -> &'static str {
-        let console = Console::new(Arc::new(SystemMock::new()));
-        let probe = QemuAcceleratorProbe::new(
-            system,
-            guest_arch,
-            Path::new("/usr/share/qemu/OVMF.fd"),
-            None,
-            None,
-        );
-        build_action(guest_arch)
-            .select_accelerator(accel, "kvm", host_arch, &probe, &console)
-            .await
-    }
-
-    async fn select(system: &SystemMock, accel: Accel) -> &'static str {
-        select_for(system, accel, Arch::AMD64, Arch::AMD64).await
-    }
-
-    #[tokio::test]
-    async fn test_accel_off_runs_on_tcg_without_asking_qemu() {
-        let system = SystemMock::new();
-
-        assert_eq!(select(&system, Accel::Off).await, "tcg");
-        assert!(system.get_executed_commands().is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_accel_on_takes_the_accelerator_without_asking_qemu() {
-        let system = SystemMock::new();
-
-        assert_eq!(select(&system, Accel::On).await, "kvm");
-        assert!(system.get_executed_commands().is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_accel_auto_asks_qemu() {
-        let system = SystemMock::new();
-
-        let accelerator = select(&system, Accel::Auto).await;
-
-        assert_eq!(accelerator, "tcg");
-        assert_eq!(system.get_executed_commands().len(), 1);
     }
 
     #[test]
@@ -277,15 +172,5 @@ mod tests {
                 .check_accel_arch(Accel::Auto, Arch::AMD64)
                 .is_ok()
         );
-    }
-
-    #[tokio::test]
-    async fn test_accel_auto_skips_the_probe_on_a_foreign_arch() {
-        let system = SystemMock::new();
-
-        let accelerator = select_for(&system, Accel::Auto, Arch::ARM64, Arch::AMD64).await;
-
-        assert_eq!(accelerator, "tcg");
-        assert!(system.get_executed_commands().is_empty());
     }
 }

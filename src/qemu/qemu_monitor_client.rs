@@ -35,6 +35,12 @@ impl QemuMonitorClient {
         self.system.connect_socket(&self.socket).is_ok()
     }
 
+    // QEMU listens before it sets up the accelerator, so only a reply proves
+    // that it came up
+    pub async fn is_ready(&mut self) -> bool {
+        self.connect().await.is_ok()
+    }
+
     pub async fn add_hostfwd(&mut self, fwd: &PortForward) -> Result<()> {
         let command = format!("hostfwd_add {NETDEV_ID} {}", fwd.to_qemu());
         let output = self.run_hmp_command(&command).await?;
@@ -206,6 +212,14 @@ mod tests {
 
         assert!(!stopped.is_running());
         assert!(running.is_running());
+    }
+
+    #[tokio::test]
+    async fn test_is_ready_needs_a_valid_reply_from_qemu() {
+        let broken = SystemMock::new().add_socket(SOCKET, b"\n");
+
+        assert!(!build_client(Arc::new(broken)).is_ready().await);
+        assert!(build_client(build_system("")).is_ready().await);
     }
 
     #[tokio::test]

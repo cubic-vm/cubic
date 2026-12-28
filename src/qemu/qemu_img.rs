@@ -29,7 +29,7 @@ impl<'a> QemuImg<'a> {
 
     async fn run(&self, command: Command) -> Result<Vec<u8>> {
         SystemCommand::new(command)
-            .run(self.system, None, None)
+            .run(self.system)
             .await
             .map_err(Self::map_error)
     }
