@@ -82,27 +82,29 @@ impl DeleteCommand {
         };
         let _lock = ResourceLock::acquire_instances(context, &[instance_name.as_str()])?;
 
-        // Free the disk lock first. A full instance delete can kill it, a
-        // snapshot needs the instance shut down cleanly.
-        commands::StopCommand {
-            all: false.into(),
-            wait: true,
-            kill: matches!(target, ResourceName::Instance(_)),
-            instances: vec![instance_name.clone()].into(),
-        }
-        .stop(context)
-        .await?;
-
         let instance = LoadInstanceAction::new().run(context, instance_name.as_str())?;
         match target {
             ResourceName::Snapshot(snapshot_name) => {
+                let vm = context.get_vm(&instance);
+                if vm.is_running() {
+                    return vm.delete_snapshot(snapshot_name.as_str()).await;
+                }
                 let image = context.get_env().get_instance_image_file(&instance.name);
                 let qemu_img = QemuImg::new(context.get_system());
                 qemu_img
                     .delete_snapshot(&image, snapshot_name.as_str())
                     .await
             }
-            _ => DeleteInstanceAction::new().run(context, &instance),
+            _ => {
+                let command = commands::StopCommand {
+                    all: false.into(),
+                    wait: true,
+                    kill: true,
+                    instances: vec![instance_name.clone()].into(),
+                };
+                command.stop(context).await?;
+                DeleteInstanceAction::new().run(context, &instance)
+            }
         }
     }
 
@@ -155,11 +157,11 @@ impl Command for DeleteCommand {
 
         let targets = self.get_targets();
 
-        let is_image = |target: &&ResourceName| matches!(target, ResourceName::Image(_));
-        let question = if targets.iter().all(is_image) {
-            "Do you want to proceed?"
-        } else {
+        let is_instance = |target: &&ResourceName| matches!(target, ResourceName::Instance(_));
+        let question = if targets.iter().any(is_instance) {
             "Running instances are stopped before deletion.\nDo you want to proceed?"
+        } else {
+            "Do you want to proceed?"
         };
         if !self.yes.value && !ConfirmDialog::new(question).confirm(console)? {
             return Ok(0);
@@ -254,6 +256,21 @@ mod tests {
 
         assert_eq!(recorders.count_snapshot_deletes(), 1);
         assert!(recorders.has_instance());
+    }
+
+    #[tokio::test]
+    async fn test_delete_snapshot_of_a_running_instance_keeps_it_running() {
+        let (context, recorders) = build_context(&["clean"]);
+        let socket = context.get_env().get_api_socket("test");
+        let reply = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":1}\n";
+        recorders.system.insert_socket(&socket, reply);
+
+        build_command(&["test/clean"]).run(&context).await.unwrap();
+
+        let requests = recorders.system.get_socket_output(&socket);
+        assert!(requests.contains(r#""method":"delete-snapshot","params":{"name":"clean"}"#));
+        assert!(!requests.contains(r#""method":"stop""#));
+        assert_eq!(recorders.count_snapshot_deletes(), 0);
     }
 
     #[tokio::test]

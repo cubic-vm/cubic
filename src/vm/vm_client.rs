@@ -5,12 +5,12 @@ use crate::platform::System;
 use crate::qemu::QemuMonitorClient;
 use crate::vm::vm_method::VmMethod;
 use crate::vm::{VmPort, VmState};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-const API_TIMEOUT: Duration = Duration::from_secs(5);
+const API_TIMEOUT: Duration = Duration::from_secs(15);
 
 // Older instances have no API socket, and QEMU can outlive its
 // supervisor, so a live monitor alone needs a restart
@@ -71,6 +71,20 @@ impl VmClient {
     pub async fn remove_port_forward(&self, fwd: &PortForward) -> Result<()> {
         self.change_port_forward(VmMethod::RemovePortForward, fwd)
             .await
+    }
+
+    pub async fn create_snapshot(&self, name: &str) -> Result<()> {
+        self.check_api_version().await?;
+        let params = json!({ "name": name });
+        self.call(VmMethod::CreateSnapshot, Some(params)).await?;
+        Ok(())
+    }
+
+    pub async fn delete_snapshot(&self, name: &str) -> Result<()> {
+        self.check_api_version().await?;
+        let params = json!({ "name": name });
+        self.call(VmMethod::DeleteSnapshot, Some(params)).await?;
+        Ok(())
     }
 
     async fn change_port_forward(&self, method: VmMethod, fwd: &PortForward) -> Result<()> {

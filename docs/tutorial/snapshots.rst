@@ -22,12 +22,10 @@ Create the VM Instance
 Take the Snapshot
 -----------------
 
-A snapshot is taken while the VM instance is stopped:
+Save the disk of the VM instance while it keeps running:
 
 .. code-block::
 
-    $ cubic stop demo --wait
-    Stopped demo
     $ cubic snapshot demo/clean
     Created snapshot demo/clean
 
@@ -38,7 +36,7 @@ The name ``demo/clean`` is the snapshot ``clean`` of the VM instance ``demo``.
 
     $ cubic show demo
     OS:         ubuntu:26.04
-    State:      stopped
+    State:      running
     Arch:       x86-64
     vCPUs:      4
     Memory:     2048 M

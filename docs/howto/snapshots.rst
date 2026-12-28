@@ -11,11 +11,10 @@ through one snapshot step by step.
 Create a Snapshot
 -----------------
 
-A snapshot can only be taken while the VM instance is stopped:
+You can take a snapshot at any time, even while the VM instance is running:
 
 .. code-block::
 
-    $ cubic stop example --wait
     $ cubic snapshot example/clean
 
 A snapshot is always addressed as ``<instance>/<snapshot>``, so
