@@ -7,7 +7,7 @@ use crate::platform::{Hypervisor, System};
 use crate::qemu::QemuPathBuilder;
 
 pub const NETDEV_ID: &str = "net0";
-const DISK_ID: &str = "disk0";
+pub const DISK_ID: &str = "disk0";
 
 pub struct QemuSystem {
     command: Command,

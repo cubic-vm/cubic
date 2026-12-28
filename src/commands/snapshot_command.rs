@@ -5,14 +5,15 @@ use crate::models::SnapshotName;
 use crate::qcow::QcowReader;
 use crate::qemu::QemuImg;
 use crate::util::ResourceLock;
+use crate::view::Spinner;
 use clap::Parser;
+use std::sync::Arc;
 
 /// Create a snapshot of a VM instance
 ///
 /// A snapshot saves the disk of a VM instance so it can be restored later with
-/// `cubic restore`. The VM instance has to be stopped first. Snapshots of the
-/// same instance share every block that did not change, so keeping several of
-/// them stays cheap.
+/// `cubic restore`. You can take one while the VM instance is running. Snapshots
+/// share all unchanged data, so keeping several of them takes little extra space.
 ///
 /// The settings of a VM instance, such as vCPUs, memory and forwarded ports, are
 /// not part of a snapshot and are never rolled back.
@@ -37,10 +38,6 @@ impl Command for SnapshotCommand {
         let _lock = ResourceLock::acquire_instances(context, &[instance_name.as_str()])?;
         let instance = LoadInstanceAction::new().run(context, instance_name.as_str())?;
 
-        if context.get_vm(&instance).is_running() {
-            return Err(Error::InstanceNotStopped(instance_name.to_string()));
-        }
-
         let snapshot = self.snapshot.as_str();
         let image = context.get_env().get_instance_image_file(&instance.name);
         let qcow = QcowReader::new().read(context.get_system(), &image)?;
@@ -51,13 +48,18 @@ impl Command for SnapshotCommand {
             ));
         }
 
-        QemuImg::new(context.get_system())
-            .create_snapshot(&image, snapshot)
-            .await?;
+        let console = context.get_console();
+        let text = format!("Creating snapshot {}", self.snapshot);
+        let _spinner = Spinner::new(Arc::clone(console), text);
+        let vm = context.get_vm(&instance);
+        if vm.is_running() {
+            vm.create_snapshot(snapshot).await?;
+        } else {
+            let qemu_img = QemuImg::new(context.get_system());
+            qemu_img.create_snapshot(&image, snapshot).await?;
+        }
 
-        context
-            .get_console()
-            .notice(&format!("Created snapshot {}", self.snapshot));
+        console.notice(&format!("Created snapshot {}", self.snapshot));
         Ok(0)
     }
 }
@@ -69,7 +71,6 @@ mod tests {
     use crate::models::Instance;
     use crate::platform::SystemMock;
     use std::str::FromStr;
-    use std::sync::Arc;
 
     fn build_command(target: &str) -> SnapshotCommand {
         SnapshotCommand {
@@ -77,52 +78,50 @@ mod tests {
         }
     }
 
-    // Returns the context and a check whether test/clean was created
-    fn build_context(
-        snapshots: &[&str],
-        running: &[&str],
-    ) -> (commands::Context, impl Fn() -> bool) {
+    fn build_context(snapshots: &[&str]) -> (commands::Context, Arc<SystemMock>) {
         let builder = ContextBuilder::new(SystemMock::new());
         builder.add_instances(vec![Instance {
             name: "test".to_string(),
             ..Instance::default()
         }]);
         builder.add_disk_image("test", 0, 0, snapshots);
-        builder.set_running(running);
-        let create = builder.add_snapshot_command("-c", "test", "clean");
+        builder.add_snapshot_command("-c", "test", "clean");
         let system = Arc::clone(builder.get_system());
-        let was_created = move || system.get_executed_commands().contains(&create);
-        (builder.build(), was_created)
+        (builder.build(), system)
     }
 
     #[tokio::test]
     async fn test_create_snapshot() {
-        let (context, was_created) = build_context(&[], &[]);
+        let (context, system) = build_context(&[]);
 
         build_command("test/clean").run(&context).await.unwrap();
 
-        assert!(was_created());
+        assert_eq!(system.get_executed_commands().len(), 1);
     }
 
     #[tokio::test]
     async fn test_reject_an_existing_snapshot() {
-        let (context, was_created) = build_context(&["clean"], &[]);
+        let (context, system) = build_context(&["clean"]);
 
         assert!(matches!(
             build_command("test/clean").run(&context).await,
             Err(Error::SnapshotAlreadyExists(instance, snapshot))
                 if instance == "test" && snapshot == "clean"
         ));
-        assert!(!was_created());
+        assert!(system.get_executed_commands().is_empty());
     }
 
     #[tokio::test]
-    async fn test_reject_a_running_instance() {
-        let (context, _) = build_context(&[], &["test"]);
+    async fn test_create_a_snapshot_of_a_running_instance_through_its_api() {
+        let (context, system) = build_context(&[]);
+        let socket = context.get_env().get_api_socket("test");
+        let reply = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":1}\n";
+        system.insert_socket(&socket, reply);
 
-        assert!(matches!(
-            build_command("test/clean").run(&context).await,
-            Err(Error::InstanceNotStopped(name)) if name == "test"
-        ));
+        build_command("test/clean").run(&context).await.unwrap();
+
+        let requests = system.get_socket_output(&socket);
+        assert!(requests.contains(r#""method":"create-snapshot","params":{"name":"clean"}"#));
+        assert!(system.get_executed_commands().is_empty());
     }
 }

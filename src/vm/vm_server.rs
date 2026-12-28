@@ -1,8 +1,11 @@
+use crate::actions::LoadInstanceAction;
 use crate::commands::Context;
 use crate::error::{Error, Result};
 use crate::jsonrpc::{JsonRpcError, JsonRpcErrorCode, JsonRpcHandler, JsonRpcServer};
 use crate::models::{Instance, PortForward};
 use crate::platform::Listener;
+use crate::ssh::SshClient;
+use crate::util;
 use crate::vm::VmPort;
 use crate::vm::VmState;
 use crate::vm::vm_method::VmMethod;
@@ -12,6 +15,9 @@ use serde_json::Value;
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::path::PathBuf;
+use std::time::Duration;
+
+const SYNC_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct VmServer<'a> {
     context: &'a Context,
@@ -60,15 +66,34 @@ impl<'a> VmServer<'a> {
         }
     }
 
+    fn read_snapshot(params: Option<Value>) -> std::result::Result<String, JsonRpcError> {
+        match params.unwrap_or_default()["name"].as_str() {
+            Some(name) if util::is_name(name) => Ok(name.to_string()),
+            _ => Err(Self::build_invalid_params()),
+        }
+    }
+
     fn build_invalid_params() -> JsonRpcError {
         JsonRpcError::build(JsonRpcErrorCode::INVALID_PARAMS, "Invalid params")
     }
 
     fn get_cause(error: Error) -> String {
         match error {
-            Error::PortForwardFailed(_, _, output) => output,
+            Error::PortForwardFailed(_, _, output) | Error::VmRequestFailed(_, output) => output,
             error => error.to_string(),
         }
+    }
+
+    async fn sync_guest(&self) -> Result<bool> {
+        let name = self.instance.name.clone();
+        let mut instance = LoadInstanceAction::new().read(self.context, &name)?;
+        let mut ssh = SshClient::new(self.context);
+        let Some(session) = ssh.try_login(&mut instance).await? else {
+            return Ok(false);
+        };
+        ssh.set_cmd(Some("sync".to_string()));
+        let channel = ssh.open_session_channel(&session, &name).await?;
+        Ok(ssh.shell(&name, channel).await? == 0)
     }
 
     pub fn set_running(&self) {
@@ -107,6 +132,24 @@ impl JsonRpcHandler for VmServer<'_> {
                 let fwd = Self::read_port(params)?;
                 monitor.remove_hostfwd(&fwd).await.map(|()| {
                     console.notice(&format!("Removed port forward {fwd}"));
+                    Value::Null
+                })
+            }
+            (VmMethod::CreateSnapshot, params) => {
+                let snapshot = Self::read_snapshot(params)?;
+                let sync = tokio::time::timeout(SYNC_TIMEOUT, self.sync_guest());
+                if !matches!(sync.await, Ok(Ok(true))) {
+                    console.debug("Taking the snapshot without syncing the guest first");
+                }
+                monitor.create_snapshot(&snapshot).await.map(|()| {
+                    console.notice(&format!("Created snapshot '{snapshot}'"));
+                    Value::Null
+                })
+            }
+            (VmMethod::DeleteSnapshot, params) => {
+                let snapshot = Self::read_snapshot(params)?;
+                monitor.delete_snapshot(&snapshot).await.map(|()| {
+                    console.notice(&format!("Deleted snapshot '{snapshot}'"));
                     Value::Null
                 })
             }
@@ -213,6 +256,11 @@ mod tests {
         format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\",\"params\":{port}}}\n")
     }
 
+    fn build_snapshot_request(method: &str) -> String {
+        let params = r#"{"name":"clean"}"#;
+        format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\",\"params\":{params}}}\n")
+    }
+
     #[tokio::test]
     async fn test_qemu_requests_reach_qemu_reply_and_get_logged() {
         let cases = [
@@ -235,6 +283,16 @@ mod tests {
                 build_port_request("remove-port-forward"),
                 "hostfwd_remove net0 tcp:127.0.0.1:8080",
                 "Removed port forward 127.0.0.1:8080:80/tcp",
+            ),
+            (
+                build_snapshot_request("create-snapshot"),
+                r#""blockdev-snapshot-internal-sync","arguments":{"device":"disk0","name":"clean"}"#,
+                "Created snapshot 'clean'",
+            ),
+            (
+                build_snapshot_request("delete-snapshot"),
+                r#""blockdev-snapshot-delete-internal-sync","arguments":{"device":"disk0","name":"clean"}"#,
+                "Deleted snapshot 'clean'",
             ),
         ];
         for (request, command, log) in cases {
@@ -262,16 +320,18 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":8,"method":"add-port-forward","params":{}}"#,
             r#"{"jsonrpc":"2.0","id":9,"method":"stop","params":{"x":1}}"#,
             r#"{"jsonrpc":"2.0","id":10,"method":"get-api-version"}"#,
+            r#"{"jsonrpc":"2.0","id":11,"method":"create-snapshot","params":{"name":"a/b"}}"#,
         ];
 
         let reply = ask(&server, &format!("{}\n", lines.join("\n"))).await;
 
         let replies: Vec<&str> = reply.lines().collect();
-        assert_eq!(replies.len(), 4);
+        assert_eq!(replies.len(), 5);
         assert!(replies[0].contains(r#""id":7,"error":{"code":-32601"#));
         assert!(replies[1].contains(r#""id":8,"error":{"code":-32602"#));
         assert!(replies[2].contains(r#""id":9,"error":{"code":-32602"#));
         assert_eq!(replies[3], r#"{"jsonrpc":"2.0","id":10,"result":1}"#);
+        assert!(replies[4].contains(r#""id":11,"error":{"code":-32602"#));
         assert!(get_qmp(&system).is_empty());
     }
 

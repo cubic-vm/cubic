@@ -1,15 +1,14 @@
 use crate::error::{Error, Result};
 use crate::models::{Instance, PortForward};
 use crate::platform::{AsyncSocket, System};
-use crate::qemu::{NETDEV_ID, QmpMessage};
+use crate::qemu::{DISK_ID, NETDEV_ID, QmpMessage};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-// Leaves room for a running check queued ahead on the single client slot
-const QMP_TIMEOUT: Duration = Duration::from_secs(1);
+const QMP_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub struct QemuMonitorClient {
     system: Arc<dyn System>,
@@ -69,6 +68,18 @@ impl QemuMonitorClient {
         }
     }
 
+    pub async fn create_snapshot(&mut self, name: &str) -> Result<()> {
+        let command = "blockdev-snapshot-internal-sync";
+        let arguments = json!({ "device": DISK_ID, "name": name });
+        self.execute_with_args(command, arguments).await.map(|_| ())
+    }
+
+    pub async fn delete_snapshot(&mut self, name: &str) -> Result<()> {
+        let command = "blockdev-snapshot-delete-internal-sync";
+        let arguments = json!({ "device": DISK_ID, "name": name });
+        self.execute_with_args(command, arguments).await.map(|_| ())
+    }
+
     pub async fn stop(&mut self) -> Result<()> {
         self.execute("system_powerdown").await
     }
@@ -113,15 +124,7 @@ impl QemuMonitorClient {
         let response = self
             .execute_with_args("human-monitor-command", arguments)
             .await?;
-        match response {
-            QmpMessage::Success { ret, .. } => {
-                Ok(ret.as_str().unwrap_or_default().trim().to_string())
-            }
-            QmpMessage::Error { error, .. } => {
-                Err(Error::VmRequestFailed(self.name.clone(), error.desc))
-            }
-            _ => Ok(String::new()),
-        }
+        Ok(response.as_str().unwrap_or_default().trim().to_string())
     }
 
     async fn send(&mut self, message: &QmpMessage) -> Result<()> {
@@ -145,12 +148,12 @@ impl QemuMonitorClient {
     }
 
     // Connects first, so the handshake takes its id ahead of this request
-    async fn execute_with_args(&mut self, cmd: &str, arguments: Value) -> Result<QmpMessage> {
+    async fn execute_with_args(&mut self, cmd: &str, arguments: Value) -> Result<Value> {
         self.connect().await?;
         self.run_command(cmd, arguments).await
     }
 
-    async fn run_command(&mut self, cmd: &str, arguments: Value) -> Result<QmpMessage> {
+    async fn run_command(&mut self, cmd: &str, arguments: Value) -> Result<Value> {
         let request_id = Some(self.counter.to_string());
         self.counter += 1;
 
@@ -164,13 +167,11 @@ impl QemuMonitorClient {
         // Events and replies to earlier requests can arrive first, so skip
         // everything until this request's own id comes back.
         loop {
-            let response = self.recv().await?;
-            match &response {
-                QmpMessage::Success { id, .. } | QmpMessage::Error { id, .. }
-                    if *id == request_id =>
-                {
-                    return Ok(response);
+            match self.recv().await? {
+                QmpMessage::Error { id, error } if id == request_id => {
+                    return Err(Error::VmRequestFailed(self.name.clone(), error.desc));
                 }
+                QmpMessage::Success { id, ret } if id == request_id => return Ok(ret),
                 _ => {}
             }
         }
@@ -252,6 +253,18 @@ mod tests {
         assert_eq!(
             system.get_socket_output(SOCKET),
             r#"{"id":"0","execute":"qmp_capabilities"}{"id":"1","execute":"system_powerdown"}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn test_create_snapshot_reports_the_error_of_qemu() {
+        let reply = r#"{"error":{"class":"","desc":"disk is busy"},"id":"1"}"#;
+        let system = build_system(&format!("{reply}\n"));
+
+        let result = build_client(system).create_snapshot("clean").await;
+
+        assert!(
+            matches!(result, Err(Error::VmRequestFailed(_, reason)) if reason == "disk is busy")
         );
     }
 

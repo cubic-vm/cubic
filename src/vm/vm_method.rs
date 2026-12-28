@@ -10,6 +10,8 @@ pub enum VmMethod {
     GetState,
     AddPortForward,
     RemovePortForward,
+    CreateSnapshot,
+    DeleteSnapshot,
     #[serde(other)]
     Unknown,
 }
