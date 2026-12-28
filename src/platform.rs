@@ -1,5 +1,6 @@
 mod file_system;
 mod host;
+mod hypervisor;
 mod listener;
 mod network;
 mod os_file_system;
@@ -30,6 +31,7 @@ mod terminal_mock;
 
 pub use file_system::*;
 pub use host::*;
+pub use hypervisor::*;
 pub use listener::*;
 pub use network::*;
 pub use os_system::*;

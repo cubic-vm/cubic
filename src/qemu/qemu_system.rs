@@ -3,12 +3,11 @@ use std::process::Command;
 
 use crate::error::{Error, Result};
 use crate::models::{Arch, PortForward};
-use crate::platform::System;
+use crate::platform::{Hypervisor, System};
 use crate::qemu::QemuPathBuilder;
 
 pub const NETDEV_ID: &str = "net0";
 const DISK_ID: &str = "disk0";
-pub const SOFTWARE_ACCEL: &str = "tcg";
 
 pub struct QemuSystem {
     command: Command,
@@ -54,26 +53,20 @@ impl QemuSystem {
         Ok(QemuSystem { command })
     }
 
-    // The CPU model follows from the accelerator. Windows takes named models
-    // only, and a model richer than qemu64 faults the firmware, see #500.
-    pub fn get_cpu(accel: &str) -> &'static str {
-        if accel == SOFTWARE_ACCEL {
-            "max"
-        } else if cfg!(target_os = "windows") {
-            "qemu64"
-        } else {
-            "host"
-        }
-    }
-
+    // Windows takes named CPU models only, and a model richer than qemu64
+    // faults the firmware, see #500.
+    //
     // One accelerator only. QEMU takes the first of several that comes up,
     // which hides an accelerator that starts and then fails.
-    pub fn set_accelerator(&mut self, accel: &str) {
-        self.command
-            .arg("-cpu")
-            .arg(Self::get_cpu(accel))
-            .arg("-accel")
-            .arg(accel);
+    pub fn set_hypervisor(&mut self, hypervisor: Hypervisor) {
+        let (accel, cpu) = match hypervisor {
+            Hypervisor::None => ("tcg", "max"),
+            Hypervisor::Kvm => ("kvm", "host"),
+            Hypervisor::Hvf => ("hvf", "host"),
+            Hypervisor::Whpx => ("whpx", "qemu64"),
+            Hypervisor::Nvmm => ("nvmm", "host"),
+        };
+        self.command.arg("-cpu").arg(cpu).arg("-accel").arg(accel);
     }
 
     pub fn set_cpus(&mut self, cpus: u16) {
@@ -292,22 +285,11 @@ mod tests {
     }
 
     #[test]
-    fn test_get_cpu_follows_the_accelerator() {
-        assert_eq!(QemuSystem::get_cpu(SOFTWARE_ACCEL), "max");
-        // Hardware acceleration never takes `max`, which hangs the firmware.
-        assert_ne!(QemuSystem::get_cpu("kvm"), "max");
-    }
-
-    #[test]
-    fn test_set_accelerator_names_one_accelerator_and_one_cpu_model() {
+    fn test_set_hypervisor_runs_whpx_with_the_qemu64_cpu() {
         let mut qemu = QemuSystem::from(&SystemMock::new(), Arch::AMD64).unwrap();
-        qemu.set_accelerator(SOFTWARE_ACCEL);
-
+        qemu.set_hypervisor(Hypervisor::Whpx);
         let command = qemu.command.get_command();
-
-        assert!(command.contains("-cpu max -accel tcg"));
-        assert_eq!(command.matches("-accel").count(), 1);
-        assert_eq!(command.matches("-cpu").count(), 1);
+        assert!(command.contains("-cpu qemu64 -accel whpx"));
     }
 
     #[test]

@@ -2,7 +2,7 @@ use crate::actions::{LoadInstanceAction, ModifyInstanceAction, StartInstanceActi
 use crate::commands::{self, Accel, Command};
 use crate::error::{Error, Result};
 use crate::models::{Arch, Instance};
-use crate::qemu::QemuAccelerator;
+use crate::platform::{Hypervisor, System};
 use crate::ssh::{GuestOsReader, SshClient, SshSession};
 use crate::vm::VmServer;
 use clap::Parser;
@@ -46,6 +46,36 @@ impl Command for VmCommand {
 }
 
 impl VmCommand {
+    fn select_hypervisor(&self, system: &dyn System, instance: &Instance) -> Result<Hypervisor> {
+        let host_arch = Arch::get_host();
+        match self.accel.value {
+            Accel::Auto | Accel::On if instance.arch == host_arch => Ok(system.get_hypervisor()),
+            Accel::Auto | Accel::Off => Ok(Hypervisor::None),
+            Accel::On => {
+                let name = instance.name.clone();
+                Err(Error::ArchMismatch(name, instance.arch, host_arch))
+            }
+        }
+    }
+
+    fn get_enable_hints(system: &dyn System, hypervisor: Hypervisor) -> Vec<&'static str> {
+        let mut hints = Vec::new();
+        if system.read_env_var("SNAP").is_some() {
+            hints.push("Connect the kvm interface with sudo snap connect cubic:kvm.");
+        }
+        hints.push(match hypervisor {
+            Hypervisor::None | Hypervisor::Kvm => {
+                "Enable virtualization in UEFI/BIOS and add your user to the kvm group."
+            }
+            Hypervisor::Hvf => "Install QEMU from Homebrew to get the hypervisor entitlement.",
+            Hypervisor::Whpx => {
+                "Enable virtualization in UEFI/BIOS and the Windows Hypervisor Platform."
+            }
+            Hypervisor::Nvmm => "Enable virtualization in UEFI/BIOS and load the nvmm module.",
+        });
+        hints
+    }
+
     async fn run_qemu(
         &self,
         context: &commands::Context,
@@ -53,20 +83,20 @@ impl VmCommand {
         is_up: &Cell<bool>,
     ) -> Result<()> {
         let console = context.get_console();
-        let accel = match self.accel.value {
-            Accel::Auto if instance.arch != Arch::get_host() => Accel::Off,
-            accel => accel,
-        };
+        let system = context.get_system();
+        let hypervisor = self.select_hypervisor(system, instance)?;
         let mut action = StartInstanceAction::new(instance);
-        match action.run(context, &self.qemu_args, accel).await {
+        match action.run(context, &self.qemu_args, hypervisor).await {
             Err(Error::SystemCommandFailed(_, _, reason))
-                if accel == Accel::Auto && !is_up.get() =>
+                if self.accel.value == Accel::Auto
+                    && hypervisor != Hypervisor::None
+                    && !is_up.get() =>
             {
                 console.debug(&format!("Hardware acceleration failed: {}", reason.trim()));
                 let mut lines = vec!["Hardware acceleration failed, using software emulation."];
-                lines.extend(QemuAccelerator::get_enable_hints(context.get_system()));
+                lines.extend(Self::get_enable_hints(system, hypervisor));
                 console.warn(&lines.join("\n"));
-                action.run(context, &self.qemu_args, Accel::Off).await
+                action.run(context, &self.qemu_args, Hypervisor::None).await
             }
             result => result,
         }
@@ -185,16 +215,17 @@ mod tests {
 
     #[tokio::test]
     async fn test_accel_auto_retries_on_tcg_after_an_early_failure() {
-        let system = build_failing_system().await;
+        let system = build_failing_system().await.add_env_var("SNAP", "/snap");
 
         let (_, system) = run_qemu(system, "auto", Arch::get_host(), false).await;
 
         let executed = system.get_executed_commands();
         assert_eq!(executed.len(), 2);
-        assert!(!executed[0].contains("-accel tcg"));
+        assert!(executed[0].contains("-cpu host -accel kvm"));
         assert!(executed[1].contains("-cpu max -accel tcg"));
         let output = system.get_output();
         assert!(output.contains("Hardware acceleration failed, using software emulation."));
+        assert!(output.contains("sudo snap connect cubic:kvm"));
     }
 
     #[tokio::test]
@@ -210,22 +241,24 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn test_accel_auto_reports_a_missing_qemu_at_once() {
-        let (result, system) = run_qemu(build_system(), "auto", Arch::get_host(), false).await;
+    fn get_foreign_arch() -> Arch {
+        match Arch::get_host() {
+            Arch::AMD64 => Arch::ARM64,
+            Arch::ARM64 => Arch::AMD64,
+        }
+    }
 
-        assert!(matches!(result, Err(Error::QemuNotFound)));
-        assert_eq!(system.get_executed_commands().len(), 1);
+    #[tokio::test]
+    async fn test_accel_on_rejects_a_foreign_arch() {
+        let (result, system) = run_qemu(build_system(), "on", get_foreign_arch(), false).await;
+
+        assert!(matches!(result, Err(Error::ArchMismatch(name, ..)) if name == "test"));
+        assert!(system.get_executed_commands().is_empty());
     }
 
     #[tokio::test]
     async fn test_accel_auto_runs_a_foreign_arch_on_tcg() {
-        let foreign = match Arch::get_host() {
-            Arch::AMD64 => Arch::ARM64,
-            Arch::ARM64 => Arch::AMD64,
-        };
-
-        let (_, system) = run_qemu(build_system(), "auto", foreign, false).await;
+        let (_, system) = run_qemu(build_system(), "auto", get_foreign_arch(), false).await;
 
         let executed = system.get_executed_commands();
         assert_eq!(executed.len(), 1);

@@ -1,10 +1,9 @@
 use crate::cloudinit::CloudInitImageFactory;
-use crate::commands::{Accel, Context};
+use crate::commands::Context;
 use crate::error::{Error, Result};
-use crate::models::{Arch, Instance};
-use crate::qemu::{
-    QemuAccelerator, QemuFirmware, QemuInstall, QemuPathBuilder, QemuSystem, SOFTWARE_ACCEL,
-};
+use crate::models::Instance;
+use crate::platform::Hypervisor;
+use crate::qemu::{QemuFirmware, QemuInstall, QemuPathBuilder, QemuSystem};
 use crate::util::{CommandLine, SystemCommand};
 
 pub struct StartInstanceAction {
@@ -22,16 +21,13 @@ impl StartInstanceAction {
         &mut self,
         context: &Context,
         qemu_args: &Option<String>,
-        accel: Accel,
+        hypervisor: Hypervisor,
     ) -> Result<()> {
         let console = context.get_console();
         let monitor = context.get_env().get_monitor_socket(&self.instance.name);
         if context.get_monitor(monitor, &self.instance).is_running() {
             return Ok(());
         }
-
-        let host_arch = Arch::get_host();
-        self.check_accel_arch(accel, host_arch)?;
 
         let env = context.get_env();
         let system = context.get_system();
@@ -82,16 +78,7 @@ impl StartInstanceAction {
             None => console.debug("No data dir found"),
         }
 
-        let accelerator = match accel {
-            Accel::Off => SOFTWARE_ACCEL,
-            Accel::Auto | Accel::On => QemuAccelerator::get_host_accelerator(),
-        };
-        console.debug(&format!(
-            "Using accelerator '{}' with CPU model '{}'",
-            accelerator,
-            QemuSystem::get_cpu(accelerator)
-        ));
-        qemu_system.set_accelerator(accelerator);
+        qemu_system.set_hypervisor(hypervisor);
 
         qemu_system.set_cpus(self.instance.cpus);
         qemu_system.set_memory(self.instance.mem.get_bytes() as u64);
@@ -118,59 +105,5 @@ impl StartInstanceAction {
             .await
             .map(|_| ())
             .map_err(QemuSystem::map_error)
-    }
-
-    // An accelerator runs guest code on the host CPU, so it needs both archs to
-    // be the same. Say so before the start does any work.
-    fn check_accel_arch(&self, accel: Accel, host_arch: Arch) -> Result<()> {
-        if accel == Accel::On && self.instance.arch != host_arch {
-            return Err(Error::ArchMismatch(
-                self.instance.name.clone(),
-                self.instance.arch,
-                host_arch,
-            ));
-        }
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn build_action(guest_arch: Arch) -> StartInstanceAction {
-        StartInstanceAction::new(&Instance {
-            name: "test".to_string(),
-            arch: guest_arch,
-            ..Instance::default()
-        })
-    }
-
-    #[test]
-    fn test_accel_on_fails_when_the_guest_arch_differs_from_the_host() {
-        let result = build_action(Arch::ARM64).check_accel_arch(Accel::On, Arch::AMD64);
-
-        assert!(matches!(
-            result,
-            Err(Error::ArchMismatch(ref name, Arch::ARM64, Arch::AMD64)) if name == "test"
-        ));
-    }
-
-    #[test]
-    fn test_accel_on_passes_the_check_on_the_host_arch() {
-        assert!(
-            build_action(Arch::AMD64)
-                .check_accel_arch(Accel::On, Arch::AMD64)
-                .is_ok()
-        );
-    }
-
-    #[test]
-    fn test_accel_auto_passes_the_check_on_a_foreign_arch() {
-        assert!(
-            build_action(Arch::ARM64)
-                .check_accel_arch(Accel::Auto, Arch::AMD64)
-                .is_ok()
-        );
     }
 }

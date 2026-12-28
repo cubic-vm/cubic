@@ -1,5 +1,5 @@
 use crate::models::TimezoneName;
-use crate::platform::{Host, OsSystem};
+use crate::platform::{Host, Hypervisor, OsSystem};
 use std::path::PathBuf;
 use sysinfo::{CpuRefreshKind, MemoryRefreshKind};
 
@@ -25,6 +25,25 @@ impl Host for OsSystem {
         let mut system = sysinfo::System::new().ok()?;
         system.refresh_cpu_list(CpuRefreshKind::nothing());
         Some(system.cpus().len() as u16)
+    }
+
+    fn get_hypervisor(&self) -> Hypervisor {
+        if cfg!(any(target_os = "linux", target_os = "android")) {
+            Hypervisor::Kvm
+        } else if cfg!(any(target_os = "macos", target_os = "ios")) {
+            Hypervisor::Hvf
+        } else if cfg!(target_os = "windows") {
+            Hypervisor::Whpx
+        } else if cfg!(any(
+            target_os = "freebsd",
+            target_os = "dragonfly",
+            target_os = "openbsd",
+            target_os = "netbsd"
+        )) {
+            Hypervisor::Nvmm
+        } else {
+            Hypervisor::None
+        }
     }
 
     fn get_timezone_name(&self) -> Option<TimezoneName> {
