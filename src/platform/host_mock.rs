@@ -1,5 +1,5 @@
 use crate::models::TimezoneName;
-use crate::platform::{Host, SystemMock};
+use crate::platform::{Host, Hypervisor, SystemMock};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -81,6 +81,10 @@ impl Host for SystemMock {
 
     fn get_cpu_count(&self) -> Option<u16> {
         Some(self.host.cpu_count)
+    }
+
+    fn get_hypervisor(&self) -> Hypervisor {
+        Hypervisor::Kvm
     }
 
     fn get_timezone_name(&self) -> Option<TimezoneName> {
