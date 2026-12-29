@@ -1,0 +1,48 @@
+---
+name: System Test
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  system-test:
+    name: System Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            install: >
+              sudo apt-get update &&
+              sudo apt-get install -y
+              qemu-system qemu-utils ovmf qemu-efi-aarch64 &&
+              sudo chown "$USER" /dev/kvm
+
+          - os: macos-latest
+            install: brew install qemu
+
+          - os: windows-latest
+            install: >
+              winget install SoftwareFreedomConservancy.QEMU
+              --accept-package-agreements --accept-source-agreements
+              --disable-interactivity | Out-Null
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        run: rustup toolchain install
+
+      - name: Run Source Code
+        run: cargo run --locked -- --help
+
+      - name: Install QEMU
+        run: ${{ matrix.install }}
+
+      - name: Run System Test
+        timeout-minutes: 15
+        run: cargo test --locked --test system -- --ignored --nocapture
