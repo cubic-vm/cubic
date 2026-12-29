@@ -36,6 +36,10 @@ impl Command for RenameCommand {
         let new_dir = env.get_instance_dir2(self.new_name.as_str());
         context.get_system().rename_file(&old_dir, &new_dir)?;
 
+        // The next start rebuilds the image, which sets the new hostname
+        let cloud_init = env.get_cloud_init_file(self.new_name.as_str());
+        context.get_system().remove_file(&cloud_init).ok();
+
         let mut renamed = LoadInstanceAction::new().run(context, self.new_name.as_str())?;
         ModifyInstanceAction::new().run(context, &mut renamed, |_| {})?;
         let console = context.get_console();
@@ -49,12 +53,12 @@ mod tests {
     use super::*;
     use crate::commands::ContextBuilder;
     use crate::models::Instance;
-    use crate::platform::SystemMock;
+    use crate::platform::{FileSystem, SystemMock};
     use std::str::FromStr;
     use std::sync::Arc;
 
     #[tokio::test]
-    async fn test_rename_rewrites_the_ssh_config_for_the_new_name() {
+    async fn test_rename_applies_the_new_name_to_the_generated_files() {
         let builder = ContextBuilder::new(SystemMock::new());
         builder.add_instances(vec![Instance {
             name: "old".to_string(),
@@ -62,6 +66,8 @@ mod tests {
         }]);
         let system = Arc::clone(builder.get_system());
         let context = builder.build();
+        let cloud_init = context.get_env().get_cloud_init_file("old");
+        system.write_file(&cloud_init, b"old").unwrap();
 
         RenameCommand {
             old_name: InstanceName::from_str("old").unwrap(),
@@ -71,6 +77,8 @@ mod tests {
         .await
         .unwrap();
 
+        let cloud_init = context.get_env().get_cloud_init_file("new");
+        assert!(!system.exists_path(&cloud_init));
         let path = context.get_env().get_ssh_config_file("new");
         let config = context.get_system().read_file_to_string(&path).unwrap();
         assert!(config.starts_with("Host new new.cubic\n"));
