@@ -28,6 +28,9 @@ shellcheck:
 test:
 	cargo test
 
+test-system:
+	cargo test --test system -- --ignored --nocapture
+
 audit:
 	cargo audit
 

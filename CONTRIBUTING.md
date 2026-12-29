@@ -41,6 +41,14 @@ Every pull request must pass the following checks.
 cargo test
 ```
 
+The optional system test boots a small VM instance. It needs QEMU on the host,
+downloads an Alpine image on the first run and keeps all its files in
+`target/system-test`:
+
+```bash
+cargo test --test system -- --ignored --nocapture
+```
+
 ### Lint
 
 ```bash
